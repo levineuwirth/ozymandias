@@ -129,7 +129,7 @@ class PortalShelf(unittest.TestCase):
     def test_the_map_stands_open_under_the_shelf(self):
         stage = self.home[self.home.index('class="portal-shelf-stage"'):]
         self.assertRegex(stage[:400], r'<svg [^>]*class="tag-map"')
-        self.assertRegex(self.home, r'class="portal-shelf-caption-meta">\d+ tags and \d+ pieces<')
+        self.assertIn('class="portal-shelf-caption-meta"></span>', self.home)
         for asset in ("css/tag-map.css", "js/tag-map.js", "css/portal-shelf.css", "js/portal-shelf.js"):
             self.assertIn(asset, self.home)
 

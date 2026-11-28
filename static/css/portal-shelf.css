@@ -227,7 +227,10 @@
 }
 
 
+/* Empty until a spine or a tag is pointed at; it keeps its line meanwhile,
+   so the page below does not move when a caption appears. */
 .portal-shelf-caption-meta {
+    min-height: 1lh;
     font-style: italic;
     color: var(--text-muted);
 }

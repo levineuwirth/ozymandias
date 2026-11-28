@@ -794,7 +794,6 @@ portalShelfContext tags = do
                      <> field "map-tag-url"     (return . escapeHtml . mtUrl . fst . itemBody)
                      <> field "map-tag-caption" (return . escapeHtml . snd . itemBody)
         return $ constField "shelf-map" (fromMaybe "" (lookup "" drawings))
-              <> constField "shelf-map-facts" (mapFacts mapTags pieces)
               <> listField "shelf-map-tags" mapTagCtx
                      (mapM (\(n, c) -> return (Item (fromFilePath ("_shelf-map-tag/" ++ show n)) c))
                            (zip [(0 :: Int) ..] captions))
