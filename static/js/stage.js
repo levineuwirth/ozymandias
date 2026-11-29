@@ -176,8 +176,20 @@
         }
     }
 
+    /* Whether a row now on the screen is still untested. The grid keeps
+       rows the reader has scrolled past, so how many it holds says
+       nothing after a jump down the page (a link, the contents, the End
+       key): then the frames stopped with the new rows untested, and
+       everything in the margins there went unseen. */
     function filling() {
-        return geo.margins && grid.rows.size < Math.ceil((geo.vh - geo.top) / CELL) - 1;
+        if (!geo.margins) return false;
+        var sy = window.scrollY;
+        var first = Math.floor((sy + geo.top) / CELL), last = Math.floor((sy + geo.vh - 1) / CELL);
+        for (var pr = first; pr <= last; pr++) {
+            if (pr * CELL + CELL / 2 - sy < geo.top + 2) continue;   /* as fillGrid skips it */
+            if (!grid.rows.has(pr)) return true;
+        }
+        return false;
     }
 
     function blocked(x, y) {
