@@ -56,6 +56,20 @@ SPINES = """() => {
     }));
 }"""
 
+# Resolves once the page has stopped scrolling (the same scrollY for a few
+# frames). Focusing a spine below the fold scrolls the page smoothly, and
+# the scroll goes on after focus() returns: a pointer put on a spine before
+# it ends can find the page scrolled out from under it.
+SETTLED = """() => new Promise(done => {
+    let last = -1, same = 0;
+    (function frame() {
+        if (scrollY === last && ++same > 5) return done();
+        if (scrollY !== last) same = 0;
+        last = scrollY;
+        requestAnimationFrame(frame);
+    })();
+})"""
+
 
 @requires_browser
 @requires_switch("portal-shelf")
@@ -195,6 +209,7 @@ class PortalShelf(unittest.TestCase):
                     self.skipTest("one portal")
                 focused, pointed = spines[0], spines[-1]
                 page.focus(f'.portal-spine[data-tag="{focused["tag"]}"]')
+                page.evaluate(SETTLED)
                 page.hover(f'.portal-spine[data-tag="{pointed["tag"]}"]')
                 page.wait_for_timeout(150)
                 self.assertEqual(page.evaluate(STATE)["title"], pointed["name"])
