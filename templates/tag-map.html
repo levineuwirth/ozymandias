@@ -6,8 +6,11 @@
     <figure class="tag-map-figure tag-map-figure--whole">
         $tag-map$
     </figure>
-    <section class="tag-map-index" aria-labelledby="tag-map-index-heading">
-        <h2 id="tag-map-index-heading" class="tag-label">Every tag on the map, and what is filed under it</h2>
-        $map-index$
-    </section>
+    $if(library-link)$
+    <a class="tag-map-library" href="/library.html">
+        $partial("templates/partials/tag-ornament.html")$
+        <span class="tag-map-library-name">Library</span>
+        <span class="tag-map-library-note">the compendium awaits…</span>
+    </a>
+    $endif$
 </main>

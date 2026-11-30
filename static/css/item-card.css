@@ -1102,25 +1102,50 @@
     }
 }
 
-/* /map/: every tag on the map, its subtags beneath it. */
-
-#markdownBody .tag-map-index-list,
-#markdownBody .tag-map-index-list ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+/* /map/: under the map, the way to the library. The ornament's rules
+   reach out when it is pointed at. */
+#markdownBody .tag-map-library {
+    --tag-rule: color-mix(in srgb, var(--text) 55%, transparent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: fit-content;
+    margin: 2.5rem auto 0;
+    padding: 0.4rem 1.5rem 0.6rem;
+    color: var(--text);
+    text-align: center;
+    text-decoration: none;
 }
 
-#markdownBody .tag-map-index-list ul {
-    padding-left: 1.25em;
+#markdownBody .tag-map-library .tag-ornament {
+    margin: 0 auto 0.7rem;
 }
 
-.tag-map-index-piece {
+#markdownBody .tag-map-library .tag-ornament-rule {
+    transition: width calc(0.25s * var(--motion-scale)) ease;
+}
+
+#markdownBody .tag-map-library:hover .tag-ornament-rule,
+#markdownBody .tag-map-library:focus-visible .tag-ornament-rule {
+    width: 5.5rem;
+}
+
+.tag-map-library-name {
+    font-family: var(--font-sans);
+    font-size: var(--step-0);
+    font-variant: all-small-caps;
+    letter-spacing: calc(0.2em * var(--tracking-scale));
+    padding-left: calc(0.2em * var(--tracking-scale));
+}
+
+.tag-map-library-note {
+    font-style: italic;
     font-size: var(--step--1);
     color: var(--text-muted);
 }
 
-.tag-map-index {
-    margin-top: 2.5rem;
+#markdownBody .tag-map-library:hover .tag-map-library-name {
+    text-decoration: underline;
+    text-decoration-color: var(--link-hover-underline);
 }
 }

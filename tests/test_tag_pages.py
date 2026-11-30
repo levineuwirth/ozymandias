@@ -88,7 +88,7 @@ class TagPages(unittest.TestCase):
                         PLAIN | {"source": "content/secret.md", "route": "secret.html"},
                         PLAIN | {"source": "content/revised.md", "route": "revised.html"},
                         PLAIN | {"source": "content/undated-many.md", "route": "undated-many.html"}],
-            switches={"tag-map": True})
+            switches={"tag-map": True, "library": True})
         (root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
         # A production build: drafts are withheld (Drafts.hs).
         cls.done = subprocess.run([str(cls.binary), "rebuild"], cwd=root,
@@ -173,14 +173,14 @@ class TagPages(unittest.TestCase):
         self.assertNotIn("tag-featured", self.read("solo/index.html"))
         self.assertNotIn("tag-gallery", self.read("solo/index.html"))
 
-    def test_the_map_s_list_names_every_tag_and_links_every_piece(self):
+    def test_the_map_ends_at_the_drawing_and_a_way_to_the_library(self):
         self.assertEqual(self.done.returncode, 0, self.done.stderr)
         whole = self.read("map/index.html")
-        index = whole[whole.index('class="tag-map-index-list"'):]
-        for name in ("Notes", "Test", "Nested", "Leaf"):
-            self.assertRegex(index, rf">{name}</a>", name)
-        self.assertIn("A Dated Essay</a>", index)
-        self.assertIn("An Undated Page</a>", index)
+        main = whole[whole.index("<main"):whole.index("</main>")]
+        # No list of the tags under it: the library (its switch on here)
+        # is the way to them in the tab order.
+        self.assertNotIn("<ul", main)
+        self.assertRegex(main, r'<a class="tag-map-library" href="[./]*library\.html">')
         self.assertNotIn("Hidden Draft Title", whole)
         # No caption under the map's name: its description is for search.
         self.assertNotIn('class="tag-gloss"', whole)

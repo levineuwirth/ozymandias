@@ -40,7 +40,7 @@ import Data.Char  (isSpace, toLower, toUpper)
 import qualified Data.Function as F
 import Data.List  (groupBy, intercalate, isPrefixOf, isSuffixOf, nub, sort, sortBy)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Ord   (Down (..), comparing)
 import Data.Set   (Set)
 import qualified Data.Set as Set
@@ -653,8 +653,10 @@ tagMapInput tags = do
         return (MapPiece (toFilePath i) (stripTags title) url ts)
     return (mapTags, pieces)
 
--- | The drawings, and /map/: the whole map, and beneath it every tag on
---   it as a list, which is what a screen reader and a search engine read.
+-- | The drawings, and /map/: the whole map, and beneath it, with the
+--   library switch on, a way to the library. The drawing's links are out
+--   of the tab order; the library's shelves and the tag pages they head
+--   reach the same pieces in it.
 tagMapRules :: Tags -> Context String -> Rules ()
 tagMapRules tags baseCtx = do
     rulesExtraDependencies [IdentifierDependency "_dependencies/tags"] $
@@ -676,33 +678,13 @@ tagMapRules tags baseCtx = do
             cfg      <- loadConfig
             drawings <- loadTagMaps
             (mapTags, pieces) <- tagMapInput tags
-            let portalOrder = map portalTag (sitePortals cfg)
-                rank t = (fromMaybe (length portalOrder) (lookup (mtTag t) (zip portalOrder [0 ..])),
-                          map toLower (mtName t))
-                tops   = sortBy (comparing rank) (filter (isNothing . mtParent) mapTags)
-                kids t = sortBy (comparing rank) [ c | c <- mapTags, mtParent c == Just (mtTag t) ]
-                filedUnder t = sortBy (comparing (map toLower . mpTitle))
-                                      [ q | q <- pieces, mtTag t `elem` mpTags q ]
-                link url label = "<a href=\"" ++ escapeHtml url ++ "\">" ++ escapeHtml label ++ "</a>"
-                -- The whole tree, to any depth, and under each tag the
-                -- pieces written with it: every destination the drawing
-                -- has, in the tab order, as the drawing's are not.
-                node t =
-                    let inner = map node (kids t)
-                             ++ [ "<li class=\"tag-map-index-piece\">" ++ link (mpUrl q) (mpTitle q) ++ "</li>"
-                                | q <- filedUnder t ]
-                    in  "<li>" ++ link (mtUrl t) (mtName t)
-                        ++ "<span class=\"tag-within-count\">" ++ show (mtCount t) ++ "</span>"
-                        ++ (if null inner then "" else "<ul>" ++ concat inner ++ "</ul>")
-                        ++ "</li>"
-                index = "<ul class=\"tag-map-index-list\">" ++ concatMap node tops ++ "</ul>"
-                facts = mapFacts mapTags pieces
+            let facts = mapFacts mapTags pieces
                 ctx = constField "title" "Map"
                    <> constField "description"
                         ("Every tag on this site and the pieces filed under it, drawn as one map. "
                          ++ "A section's own tags, such as the photographs' places, are on its pages instead.")
                    <> constField "map-facts" facts
-                   <> constField "map-index" index
+                   <> (if switchOn cfg "library" then constField "library-link" "true" else mempty)
                    <> constField "list-page" "true"
                    <> constField "tag-map" (scrollable (fromMaybe "" (lookup "" drawings)))
             makeItem "" >>= inDefault "templates/tag-map.html" (ctx <> baseCtx)
