@@ -134,7 +134,7 @@ def site_binary() -> Path:
 # export, and that change what the scripts and tools under test do: the
 # deploy's DEPLOY_* overrides made the deploy guard's refusal tests fail
 # inside the very deploy they were meant to allow (40190c8).
-_LEAKY_PREFIXES = ("DEPLOY_", "BORG_")
+_LEAKY_PREFIXES = ("DEPLOY_", "BORG_", "SIGNING_", "SQ_SIGNING_")
 _LEAKY_NAMES = ("SITE_LOCK_HELD", "LOCK_TIMEOUT", "REQUIRE_WEBP", "SITE_ENV",
                 "SITE_BINARY", "SITE_ROOT")
 
@@ -223,7 +223,7 @@ def write_site_config(root: Path, **overrides) -> dict:
         "host": "example.org", "source-repo": "https://git.example.org/author/site",
         "source-branch": "main", "forge-host": "git.example.org",
         "content-license": "CC-BY-NC-SA-4.0", "code-license": "MIT", "feeds": [],
-        "signing-fingerprint": "", "font-preloads": [], "epistemic-about": "", "epistemic-about-label": "About", "epistemic-figure": "radar", "popup-providers": [], "seasons": [], "reader-settings": [], "scripts": [],
+        "signing-fingerprint": "", "signing-tool": "gpg", "font-preloads": [], "epistemic-about": "", "epistemic-about-label": "About", "epistemic-figure": "radar", "popup-providers": [], "seasons": [], "reader-settings": [], "scripts": [],
         "source-preview": [], "engine-repo": "",
         "manifest": {"name": "Example Site", "short-name": "Example",
                      "description": "An example site.", "theme-color": "#16140f",

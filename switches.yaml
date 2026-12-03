@@ -177,8 +177,9 @@ signing:
   default: false
   about: >-
     A detached signature beside every published file (make sign, which
-    deploy runs: tools/sign-site.sh), by the subkey site.yaml's
-    signing-fingerprint names, which the site must then give.
+    deploy runs: tools/sign-site.sh), by the key site.yaml's
+    signing-fingerprint names, which the site must then give, with the
+    tool its signing-tool names: gpg (the default) or sq.
 
 signature-link:
   kind: interface

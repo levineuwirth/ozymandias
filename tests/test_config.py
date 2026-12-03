@@ -345,6 +345,25 @@ class ConfigTests(unittest.TestCase):
                     self.assertNotEqual(done.returncode, 0)
                     self.assertIn(refusal, done.stderr)
 
+    def test_signing_tool_is_gpg_unless_the_site_says_sq(self):
+        del self.config["signing-tool"]
+        self.write_config()
+        done = self.run_site("config")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["signing-tool"], "gpg")
+        for tool, refusal in (("sq", None), ("pgp", "signing-tool must be gpg or sq"),
+                              ("", "signing-tool must be gpg or sq")):
+            with self.subTest(tool=tool):
+                self.config = dict(self.config, **{"signing-tool": tool})
+                self.write_config()
+                done = self.run_site("config")
+                if refusal is None:
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(json.loads(done.stdout)["signing-tool"], tool)
+                else:
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn(refusal, done.stderr)
+
     def test_without_tag_pages_no_tag_has_a_route(self):
         # A portal's name is then no directory slug ([[Walks]] links
         # /walks.html), and no tag is paged, though the essay keeps its tag.
@@ -444,7 +463,7 @@ class ConfigTests(unittest.TestCase):
             {"manifest": self.config["manifest"] | {"unknown": "value"}},
             {"manifest": self.config["manifest"] | {"name": ""}},
             {"manifest": self.config["manifest"] | {"description": "one\ntwo"}},
-            {"signing-fingerprint": "one\ntwo"},
+            {"signing-fingerprint": "one\ntwo"}, {"signing-tool": "pgp"},
             {"host": "other.example"}, {"host": "www."}, {"host": "www.other.example"},
             {"feeds": [feed, feed]},
             *[{"feeds": [dict(feed, **change)]} for change in (

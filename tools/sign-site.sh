@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# sign-site.sh — Detach-sign every HTML file in _site/ with the signing subkey.
+# sign-site.sh — Detach-sign every HTML file in _site/ with the signing key.
 #
-# Requires the passphrase to be pre-cached via tools/preset-signing-passphrase.sh.
+# With gpg or sq, as site.yaml's signing-tool says (tools/signing.sh). A key
+# with a passphrase needs it cached first: tools/preset-signing-passphrase.sh.
 # Produces <file>.html.sig alongside each <file>.html.
 #
 # Usage (called by `make sign`):
@@ -25,11 +26,11 @@ set -euo pipefail
 
 # shellcheck source=tools/site-paths.sh
 source "$(dirname "$0")/site-paths.sh"
-GNUPGHOME="${GNUPGHOME:-$HOME/.gnupg-signing}"
+# The tests sign with a throwaway key; production uses the key site.yaml
+# records (signing-fingerprint), with its tool (signing-tool).
+# shellcheck source=tools/signing.sh
+source "$(dirname "$0")/signing.sh"
 SITE_DIR="${1:-_site}"
-# The tests sign with a throwaway key; production uses the subkey site.yaml
-# records (signing-fingerprint).
-SIGNING_KEY="${SIGNING_KEY:-$(site_config signing-fingerprint | tr -d ' ')}"
 if [ -z "$SIGNING_KEY" ]; then
     echo "Error: no signing key; site.yaml has no signing-fingerprint." >&2
     exit 1
@@ -41,44 +42,40 @@ if [ ! -d "$SITE_DIR" ]; then
     exit 1
 fi
 
+# sq: the passphrase the preset cached, if it is still fresh. Found once, so
+# every page is signed the same way.
+if [ "$SIGNING_TOOL" = sq ]; then
+    SIGNING_PASSWORD_FILE="$(fresh_signing_cache || true)"
+fi
+
 # Pre-flight: verify the signing key is available and the passphrase is cached
-# by signing /dev/null. If this fails (e.g. passphrase not preset, key missing),
-# abort before touching any .sig files.
-echo "sign-site: pre-flight check..." >&2
-if ! GNUPGHOME="$GNUPGHOME" gpg \
-        --homedir "$GNUPGHOME" \
-        --batch \
-        --yes \
-        --detach-sign \
-        --armor \
-        --local-user "$SIGNING_KEY" \
-        --output /dev/null \
-        /dev/null 2>/dev/null; then
+# by signing an empty file. If this fails (e.g. passphrase not preset, key
+# missing), abort before touching any .sig files. Into a scratch file, not
+# /dev/null: sq --overwrite would try to replace it.
+echo "sign-site: pre-flight check ($SIGNING_TOOL)..." >&2
+preflight_sig="$(mktemp)"
+if ! sign_detached /dev/null "$preflight_sig" >/dev/null 2>&1; then
+    rm -f "$preflight_sig"
     echo "" >&2
-    echo "ERROR: GPG signing pre-flight failed." >&2
-    echo "  The signing key passphrase is probably not cached." >&2
+    echo "ERROR: $SIGNING_TOOL signing pre-flight failed." >&2
+    echo "  The signing key is missing, or its passphrase is not cached." >&2
     echo "  Run: engine/tools/preset-signing-passphrase.sh" >&2
     echo "  Then retry: make sign  (or  make deploy)" >&2
     exit 1
 fi
+rm -f "$preflight_sig"
 echo "sign-site: pre-flight OK — signing $SITE_DIR..." >&2
 
-# Sign sequentially through a single gpg-agent: parallel signing causes
+# Sign sequentially: through a single gpg-agent, parallel signing causes
 # pinentry/IPC races where individual signs fail silently while xargs
 # still exits 0. Atomic write via .tmp + mv avoids leaving a truncated
-# .sig if the script is interrupted mid-write.
+# .sig if the script is interrupted mid-write (sq leaves an empty file
+# when it fails).
 sign_one() {
     local html="$1"
     local sig="${html}.sig"
     local tmp="${sig}.tmp"
-    if ! gpg --homedir "$GNUPGHOME" \
-             --batch \
-             --yes \
-             --detach-sign \
-             --armor \
-             --local-user "$SIGNING_KEY" \
-             --output "$tmp" \
-             "$html"; then
+    if ! sign_detached "$html" "$tmp"; then
         rm -f "$tmp"
         echo "sign-site: FAILED to sign $html" >&2
         return 1

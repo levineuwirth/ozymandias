@@ -1,5 +1,6 @@
 """The footer build time comes from one file, and an unchanged page keeps
-its signature (tools/stamp-build-time.py, tools/sign-site.sh).
+its signature (tools/stamp-build-time.py, tools/sign-site.sh), whether gpg
+or sq signs it (tools/signing.sh).
 
 Until 2026-10-06 the time was stamped into every page after every build,
 so every build rewrote and recompressed ~500 unchanged pages and every
@@ -10,6 +11,7 @@ signs a page again only when its content changed.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shutil
@@ -26,6 +28,20 @@ SIGN = engine_path("tools/sign-site.sh")
 PRESET = engine_path("tools/preset-signing-passphrase.sh")
 GPG_PRESET = Path("/usr/lib/gnupg/gpg-preset-passphrase")
 FOOTER = '<footer><span class="footer-build-time" data-build-time></span></footer>'
+FINGERPRINT64 = re.compile(r"\b[0-9A-F]{64}\b")
+
+
+@functools.cache
+def sq_with_pq() -> bool:
+    """An sq that makes post-quantum (ML-DSA) keys: one built with the
+    OpenSSL backend. Nettle, the default, has none."""
+    if not shutil.which("sq"):
+        return False
+    with tempfile.TemporaryDirectory() as home:
+        return subprocess.run(["sq", "--home", home, "--batch", "key", "generate", "--own-key",
+                               "--profile", "rfc9580", "--cipher-suite", "mldsa65-ed25519",
+                               "--userid", "probe", "--without-password"],
+                              capture_output=True, timeout=60).returncode == 0
 
 
 class StampTests(unittest.TestCase):
@@ -53,24 +69,15 @@ class StampTests(unittest.TestCase):
         self.assertIn('<span class="footer-build-time" data-build-time></span>', footer)
 
 
-@unittest.skipUnless(shutil.which("gpg") and shutil.which("gpgconf"), "needs gpg")
-class SignTests(unittest.TestCase):
-    """Signed with a throwaway Ed25519 key in a scratch keyring."""
+class SignCases:
+    """What sign-site.sh does whichever tool signs. A subclass makes the
+    throwaway key (setUp), says how the script is pointed at it (key_env)
+    and checks a signature (verifies)."""
 
-    def setUp(self):
+    def scratch(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.home = self.root / "gnupg"
-        self.home.mkdir(mode=0o700)
-        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(self.home), "--kill", "all"],
-                        capture_output=True)
-        subprocess.run(["gpg", "--homedir", str(self.home), "--batch", "--passphrase", "",
-                        "--quick-gen-key", "sign-site test", "ed25519", "sign", "never"],
-                       check=True, capture_output=True, timeout=60)
-        listing = subprocess.run(["gpg", "--homedir", str(self.home), "--list-keys", "--with-colons"],
-                                 check=True, capture_output=True, text=True).stdout
-        self.key = next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
         self.site = self.root / "site"
         self.manifest = self.root / "sign-manifest.txt"
         for rel in ("index.html", "essays/a.html", "essays/b.html"):
@@ -83,8 +90,7 @@ class SignTests(unittest.TestCase):
         return path
 
     def run_sign(self, **extra):
-        env = script_env(GNUPGHOME=str(self.home), SIGNING_KEY=self.key,
-                         SIGN_MANIFEST=str(self.manifest), **extra)
+        env = script_env(SIGN_MANIFEST=str(self.manifest), **self.key_env(), **extra)
         return subprocess.run(["bash", str(SIGN), str(self.site)], env=env,
                               capture_output=True, text=True, timeout=120)
 
@@ -92,11 +98,6 @@ class SignTests(unittest.TestCase):
         done = self.run_sign(**extra)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return int(re.search(r"Signed (\d+) HTML", done.stdout).group(1))
-
-    def verifies(self, rel):
-        page = self.site / rel
-        return subprocess.run(["gpg", "--homedir", str(self.home), "--verify",
-                               f"{page}.sig", str(page)], capture_output=True).returncode == 0
 
     def test_only_changed_or_unsigned_pages_are_signed_again(self):
         self.assertEqual(self.sign(), 3)
@@ -149,6 +150,32 @@ class SignTests(unittest.TestCase):
         self.assertIn("could not hash every page", done.stderr)
         self.assertEqual(self.manifest.read_bytes(), before)
 
+
+@unittest.skipUnless(shutil.which("gpg") and shutil.which("gpgconf"), "needs gpg")
+class SignTests(SignCases, unittest.TestCase):
+    """Signed with a throwaway Ed25519 key in a scratch keyring."""
+
+    def setUp(self):
+        self.scratch()
+        self.home = self.root / "gnupg"
+        self.home.mkdir(mode=0o700)
+        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(self.home), "--kill", "all"],
+                        capture_output=True)
+        subprocess.run(["gpg", "--homedir", str(self.home), "--batch", "--passphrase", "",
+                        "--quick-gen-key", "sign-site test", "ed25519", "sign", "never"],
+                       check=True, capture_output=True, timeout=60)
+        listing = subprocess.run(["gpg", "--homedir", str(self.home), "--list-keys", "--with-colons"],
+                                 check=True, capture_output=True, text=True).stdout
+        self.key = next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
+
+    def key_env(self):
+        return {"GNUPGHOME": str(self.home), "SIGNING_KEY": self.key}
+
+    def verifies(self, rel):
+        page = self.site / rel
+        return subprocess.run(["gpg", "--homedir", str(self.home), "--verify",
+                               f"{page}.sig", str(page)], capture_output=True).returncode == 0
+
     def site_yaml_names_a_subkey(self, **extra) -> tuple[dict[str, str], str, str]:
         # As in production, site.yaml names a signing subkey, whose keygrip
         # is not the primary key's. `site config` (stubbed) gives its
@@ -188,6 +215,113 @@ class SignTests(unittest.TestCase):
                               text=True, env=env, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn(f"Passphrase cached for keygrip {keygrip} ", done.stdout)
+
+
+@unittest.skipUnless(sq_with_pq(), "needs sq with post-quantum support (OpenSSL backend)")
+class SqSignTests(SignCases, unittest.TestCase):
+    """Signed by sq with a throwaway ML-DSA-65+Ed25519 certificate, in a
+    scratch home; the passphrase cache in a scratch runtime directory."""
+
+    PASSPHRASE = "correct horse"
+
+    def setUp(self):
+        self.scratch()
+        self.run_dir = self.root / "run"
+        self.run_dir.mkdir(mode=0o700)
+        self.home, self.key = self.make_key("sq", passphrase=None)
+
+    def make_key(self, name, passphrase):
+        home = self.root / name
+        home.mkdir(mode=0o700)
+        args = ["sq", "--home", str(home), "--batch", "key", "generate", "--own-key",
+                "--profile", "rfc9580", "--cipher-suite", "mldsa65-ed25519", "--userid", "sign-site test"]
+        if passphrase is None:
+            args.append("--without-password")
+        else:
+            (home / "pw").write_text(passphrase)
+            args += ["--new-password-file", str(home / "pw")]
+        subprocess.run(args, check=True, capture_output=True, timeout=60)
+        (home / "pw").unlink(missing_ok=True)
+        listing = subprocess.run(["sq", "--home", str(home), "--batch", "key", "list"],
+                                 check=True, capture_output=True, text=True).stdout
+        return home, FINGERPRINT64.search(listing).group(0)
+
+    def key_env(self):
+        return {"SIGNING_TOOL": "sq", "SQ_SIGNING_HOME": str(self.home), "SIGNING_KEY": self.key,
+                "XDG_RUNTIME_DIR": str(self.run_dir)}
+
+    def verifies(self, rel):
+        page = self.site / rel
+        return subprocess.run(["sq", "--home", str(self.home), "--batch", "verify", "--signer", self.key,
+                               "--signature-file", f"{page}.sig", str(page)],
+                              capture_output=True).returncode == 0
+
+    def use_locked_key(self):
+        self.home, self.key = self.make_key("sq-locked", passphrase=self.PASSPHRASE)
+
+    def preset(self, passphrase):
+        return subprocess.run(["bash", str(PRESET)], input=passphrase + "\n", capture_output=True,
+                              text=True, env=script_env(**self.key_env()), timeout=60)
+
+    def cache(self):
+        return self.run_dir / "ozymandias-signing" / self.key
+
+    def test_the_signatures_are_post_quantum(self):
+        self.sign()
+        dump = subprocess.run(["sq", "--batch", "packet", "dump", str(self.site / "index.html.sig")],
+                              check=True, capture_output=True, text=True).stdout
+        self.assertIn("-----BEGIN PGP SIGNATURE-----", (self.site / "index.html.sig").read_text())
+        self.assertRegex(dump, r"(?i)ML-?DSA")
+
+    def test_a_locked_key_signs_once_its_passphrase_is_cached(self):
+        self.use_locked_key()
+        done = self.run_sign()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("pre-flight failed", done.stderr)
+        self.assertIn("preset-signing-passphrase.sh", done.stderr)
+        self.assertFalse((self.site / "index.html.sig").exists())
+
+        done = self.preset(self.PASSPHRASE)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn(f"Passphrase cached for {self.key} ", done.stdout)
+        self.assertEqual(self.cache().stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.cache().parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.cache().read_text(), self.PASSPHRASE)
+        self.assertEqual(self.sign(), 3)
+        self.assertTrue(self.verifies("essays/a.html"))
+
+    def test_a_wrong_passphrase_is_not_cached(self):
+        self.use_locked_key()
+        done = self.preset("wrong")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("does not unlock", done.stderr)
+        self.assertFalse(self.cache().exists())
+        self.assertEqual(list(self.cache().parent.iterdir()), [])
+
+    def test_a_stale_passphrase_is_refused_and_removed(self):
+        self.use_locked_key()
+        self.assertEqual(self.preset(self.PASSPHRASE).returncode, 0)
+        day_ago = self.cache().stat().st_mtime - 25 * 3600
+        os.utime(self.cache(), (day_ago, day_ago))
+        done = self.run_sign()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("pre-flight failed", done.stderr)
+        self.assertFalse(self.cache().exists())
+
+    def test_without_a_key_or_tool_named_the_site_s_are_used(self):
+        # site.yaml gives the certificate's fingerprint, spaced as the footer
+        # shows it, and signing-tool: sq (`site config`, stubbed).
+        spaced = " ".join(self.key[i:i + 8] for i in range(0, len(self.key), 8))
+        stub = stub_bin(self.root / "bin", ["site"],
+                        f"#!/bin/sh\necho '{{\"signing-fingerprint\": \"{spaced}\", \"signing-tool\": \"sq\"}}'\n")
+        env = script_env(SITE_BINARY=str(stub / "site"), SQ_SIGNING_HOME=str(self.home),
+                         XDG_RUNTIME_DIR=str(self.run_dir), SIGN_MANIFEST=str(self.manifest))
+        done = subprocess.run(["bash", str(SIGN), str(self.site)], capture_output=True, text=True,
+                              env=env, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("pre-flight check (sq)", done.stderr)
+        self.assertTrue(self.manifest.read_text().startswith(f"v2 key {self.key} site "))
+        self.assertTrue(self.verifies("index.html"))
 
 
 if __name__ == "__main__":

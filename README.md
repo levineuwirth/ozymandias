@@ -82,7 +82,9 @@ than interleave writes, and `LOCK_TIMEOUT=<seconds>` makes it wait.
 PyYAML, `git`, `curl`, `unzip` and `sha256sum` (the build vendors PDF.js,
 Leaflet, the search model, transformers.js and Vega through
 `tools/download-*.sh`, against pinned SHA-256 sums); `flock`. Optional: `uv` (for `make venv`), `cwebp` (WebP
-companions), `pdftoppm` (PDF thumbnails). Signing needs `gpg`.
+companions), `pdftoppm` (PDF thumbnails). Signing needs `gpg`, or, with
+`signing-tool: sq`, Sequoia's `sq` built with the OpenSSL backend (the
+default Nettle backend has no post-quantum algorithms).
 
 ## `site.yaml`
 
@@ -95,7 +97,13 @@ the freshness check hashes it.
   `contact-email`, `url` and `host` (`url`'s hostname, with or without
   `www.`; links to either are the site's own), `source-repo`,
   `source-branch` and `forge-host`, `content-license`, `code-license`,
-  `signing-fingerprint`, and `manifest` for `/site.webmanifest`. Three of
+  `signing-fingerprint` and `signing-tool`, and `manifest` for
+  `/site.webmanifest`. `signing-tool` is `gpg` (the default; the
+  fingerprint is then the signing subkey's, in `~/.gnupg-signing`) or `sq`
+  (the fingerprint is then the certificate's, in `~/.sequoia-signing`; sq
+  signs with its signing subkey). `tools/preset-signing-passphrase.sh`
+  caches the passphrase for 24 h either way: gpg in its agent, sq in a
+  mode-600 file in `$XDG_RUNTIME_DIR` (`tools/signing.sh`). Three of
   these may be left out, each with an effect of its own, and a site whose
   source is not public leaves out all three:
   - without `source-repo`, the engine's footer links no repository (a

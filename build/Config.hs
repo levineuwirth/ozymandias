@@ -53,6 +53,7 @@ data SiteConfig = SiteConfig
     , siteContentLicense :: String
     , siteCodeLicense :: String
     , siteSigningFingerprint :: String
+    , siteSigningTool :: String
     , siteManifest :: ManifestConfig
     , siteFeeds :: [FeedSpec]
     , siteSections :: [Section]
@@ -565,7 +566,7 @@ engineAddresses = sort $ engineContentDirs ++
 instance FromJSON SiteConfig where
     parseJSON = withObject "site config" $ \o -> do
         onlyKeys (map Key.fromString identityKeys
-                  ++ ["feeds", "manifest", "signing-fingerprint", "sections", "portals", "tag-names", "languages",
+                  ++ ["feeds", "manifest", "signing-fingerprint", "signing-tool", "sections", "portals", "tag-names", "languages",
                       "nav-primary", "library", "standalone", "font-preloads", "epistemic-about",
                       "epistemic-about-label", "epistemic-figure", "popup-providers", "seasons", "reader-settings",
                       "scripts", "source-preview",
@@ -576,6 +577,7 @@ instance FromJSON SiteConfig where
                         <*> o .:? "source-repo" .!= "" <*> o .:? "source-branch" .!= "main"
                         <*> o .:? "forge-host" .!= "" <*> o .: "content-license"
                         <*> o .:? "code-license" .!= "" <*> o .:? "signing-fingerprint" .!= ""
+                        <*> o .:? "signing-tool" .!= "gpg"
                         <*> o .: "manifest" <*> o .: "feeds"
                         <*> o .: "sections" <*> o .: "portals"
                         <*> o .:? "tag-names" .!= Map.empty
@@ -612,6 +614,8 @@ instance FromJSON SiteConfig where
         when (nub readerIds /= readerIds) $ fail "reader setting ids must be unique"
         when (any isControl (siteSigningFingerprint c)) $
             fail "signing-fingerprint must be a single-line string"
+        unless (siteSigningTool c `elem` ["gpg", "sq"]) $
+            fail ("signing-tool must be gpg or sq: " ++ siteSigningTool c)
         mapM_ (\(name, value) -> unless (absoluteUrl value && not ("/" `isSuffixOf` value)) $
             fail (name ++ " must be an absolute HTTP(S) URL without a trailing slash"))
             ([("url", siteUrl c)]
@@ -665,6 +669,7 @@ instance ToJSON SiteConfig where
                        ++ [ "languages" .= siteLanguages c | not (Map.null (siteLanguages c)) ]
                        ++ ["feeds" .= siteFeeds c, "manifest" .= siteManifest c,
                            "signing-fingerprint" .= siteSigningFingerprint c,
+                           "signing-tool" .= siteSigningTool c,
                            "sections" .= siteSections c, "portals" .= sitePortals c,
                            "nav-primary" .= siteNavPrimary c, "library" .= siteLibrary c,
                            "standalone" .= siteStandalone c,
