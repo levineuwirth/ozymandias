@@ -169,7 +169,9 @@ class SignTests(SignCases, unittest.TestCase):
         self.key = next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
 
     def key_env(self):
-        return {"GNUPGHOME": str(self.home), "SIGNING_KEY": self.key}
+        # The tool named, as the sq cases name theirs: otherwise the
+        # site's own signing-tool would choose it.
+        return {"SIGNING_TOOL": "gpg", "GNUPGHOME": str(self.home), "SIGNING_KEY": self.key}
 
     def verifies(self, rel):
         page = self.site / rel
