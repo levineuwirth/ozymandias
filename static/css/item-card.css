@@ -1110,18 +1110,30 @@
     flex-direction: column;
     align-items: center;
     width: fit-content;
+    max-width: 100%;
     margin: 2.5rem auto 0;
-    padding: 0.4rem 1.5rem 0.6rem;
+    padding: 0.4rem min(1.5rem, 4vw) 0.6rem;
     color: var(--text);
     text-align: center;
     text-decoration: none;
 }
 
 #markdownBody .tag-map-library .tag-ornament {
+    max-width: 100%;
     margin: 0 auto 0.7rem;
 }
 
+/* The link is no wider than the column, nor the ornament than the link
+   (their max-widths above): where the column is narrower than the
+   ornament, as on a phone, the rules give way, down to a stub, and the
+   dots and the mark keep their size. The rules' width still sets the
+   link's own. */
+#markdownBody .tag-map-library .tag-ornament > :not(.tag-ornament-rule) {
+    flex-shrink: 0;
+}
+
 #markdownBody .tag-map-library .tag-ornament-rule {
+    min-width: 1rem;
     transition: width calc(0.25s * var(--motion-scale)) ease;
 }
 
@@ -1139,6 +1151,7 @@
 }
 
 .tag-map-library-note {
+    hyphens: manual;
     font-style: italic;
     font-size: var(--step--1);
     color: var(--text-muted);
