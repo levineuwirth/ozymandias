@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # signing.sh — the key and the tool that sign the site, for sign-site.sh and
 # preset-signing-passphrase.sh. Sourced, after site-paths.sh, not run:

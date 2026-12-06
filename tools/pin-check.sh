@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # pin-check.sh — the SHA-256 check the vendoring scripts share
 # (download-pdfjs.sh, download-leaflet.sh, download-model.sh). Sourced, not

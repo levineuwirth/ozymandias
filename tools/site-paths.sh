@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # site-paths.sh — where the site is and where an engine file is, for the
 # engine's shell tools, as tools/sitelib.py has them for the Python ones.

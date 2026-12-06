@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Regenerate the prototype's test fixtures from the papers' sources.
 #
 #   make-fixtures.sh [dest]        (default: fixtures/ beside this script)
