@@ -18,6 +18,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: ozymandias
+      # sq that makes post-quantum (ML-DSA) keys, which test_build_time's
+      # sq signing cases need: a distribution's sq has the Nettle backend,
+      # which has none. So the latest sq is built with the OpenSSL backend
+      # against the runner's OpenSSL (3.5 or later), and the binary is
+      # cached under its version and the image, so a new release builds
+      # once. The libraries go in either way, since the cached binary
+      # links them. As in levineuwirth.org's workflow.
+      - name: sq (OpenSSL backend), its version
+        id: sq
+        run: |
+          version=$(cargo info --quiet sequoia-sq | sed -n 's/^version: *//p' | head -1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The runner's own variable, which the env context does not hold.
+          test -n "$ImageOS"
+          echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
+      - name: sq's libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libssl-dev libsqlite3-dev zlib1g-dev pkg-config capnproto libclang-dev
+      - name: sq, cached
+        id: sq-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/sq
+          key: sq-${{ steps.sq.outputs.version }}-openssl-${{ runner.os }}-${{ steps.sq.outputs.image }}
+      - name: sq, built
+        if: steps.sq-cache.outputs.cache-hit != 'true'
+        run: >-
+          cargo install --locked --root ~/sq sequoia-sq@${{ steps.sq.outputs.version }}
+          --no-default-features --features crypto-openssl
+      - name: sq, on PATH
+        run: |
+          echo "$HOME/sq/bin" >> "$GITHUB_PATH"
+          "$HOME/sq/bin/sq" version
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
