@@ -16,8 +16,11 @@ modules, and suites elsewhere (each discovered as `<dir>/tests` from
 
 What the engine's need from outside Python, all of which a test skips
 without: node, sha256sum, gpg and gpgconf, rsync and flock, and a non-root
-user, all on a stock runner. A site's workflow installs what its own
-modules need beyond that. The first run showed why such a list matters: a
+user, all on a stock runner; and sq built with the OpenSSL backend, for
+test_build_time's sq signing cases, which is not (a distribution's sq has
+the Nettle backend, with no post-quantum algorithms): a site's workflow
+builds it, as levineuwirth.org's tests.yml does. A site's workflow also
+installs what its own modules need beyond these. The first run showed why such a list matters: a
 test checked for borg with `which('borg')`, a spelling the selection's
 scan did not look for.
 
