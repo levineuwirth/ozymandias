@@ -164,6 +164,19 @@ class CheckSiteTestCase(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("photos/index.html", output)
 
+    def test_a_picture_with_no_webp_source_is_still_bare(self):
+        # The form M01 took: the photography templates write a <picture>
+        # around every image, with no <source> when the record has no pair.
+        self.site.write("photos/a.jpg", "jpeg")
+        self.site.write("photos/a.webp", "webp")
+        self.site.write("photos/index.html",
+                        '<picture><img class="frame" src="a.jpg" alt="a"></picture>'
+                        '<picture><source srcset="a.w480.jpg" type="image/jpeg">'
+                        '<img src="a.jpg" alt="again"></picture>')
+        code, output = self.run_gate("--require-webp")
+        self.assertEqual(code, 1)
+        self.assertIn("photos/index.html: 2 image(s) shown without", output)
+
     def test_a_photo_in_its_picture_or_without_a_companion_passes(self):
         self.site.write("photos/a.jpg", "jpeg")
         self.site.write("photos/a.webp", "webp")

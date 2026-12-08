@@ -707,22 +707,25 @@ def check_webp(site_dir: str, report: Report, *, as_error: bool) -> None:
 
 PICTURE_RE = re.compile(r"<picture\b.*?</picture>", re.S | re.I)
 IMG_SRC_RE = re.compile(r"""<img\b[^>]*?\bsrc=["']([^"']+)["']""", re.I)
+WEBP_SOURCE_RE = re.compile(r"""<source\b[^>]*\btype=["']image/webp["']""", re.I)
 
 
 def check_webp_shown(site_dir: str, html_files: list[tuple[str, str]],
                      report: Report, *, as_error: bool) -> None:
     """M01 (audit 2026-12-08) — a companion on disk is not one a reader
     gets. When the ownership record (data/derived-images.json) lost its
-    photography entries, every photograph page went back to bare full-size
+    photography entries, every photograph page went back to full-size
     JPEGs while the WebPs and variants still shipped beside them, and the
     check above, which looks only at the disk, passed. This one looks at
-    the pages: a JPEG or PNG shown outside a <picture> whose WebP companion
-    is published is one the generator did not pair."""
+    the pages: a JPEG or PNG whose WebP companion is published must be
+    shown inside a <picture> with a WebP <source>. A <picture> alone is
+    not enough: the photography templates write one around every image,
+    with or without a source in it, and that is the form M01 took."""
     report.check("webp-shown")
-    for full, rel in html_files:
-        bare = PICTURE_RE.sub("", read_text(full))
-        missed = []
-        for src in IMG_SRC_RE.findall(bare):
+
+    def unpaired(rel: str, html_text: str) -> list[str]:
+        found = []
+        for src in IMG_SRC_RE.findall(html_text):
             parts = urlsplit(src)
             if parts.scheme or parts.netloc:
                 continue
@@ -730,7 +733,16 @@ def check_webp_shown(site_dir: str, html_files: list[tuple[str, str]],
             stem, ext = os.path.splitext(path)
             if ext.lower() in (".jpg", ".jpeg", ".png") \
                     and os.path.isfile(os.path.join(site_dir, (stem + ".webp").lstrip("/"))):
-                missed.append(src)
+                found.append(src)
+        return found
+
+    for full, rel in html_files:
+        text = read_text(full)
+        missed = []
+        for picture in PICTURE_RE.findall(text):
+            if not WEBP_SOURCE_RE.search(picture):
+                missed += unpaired(rel, picture)
+        missed += unpaired(rel, PICTURE_RE.sub("", text))
         if missed:
             report.fail("webp-shown", f"{rel}: {len(missed)} image(s) shown without the "
                         f"WebP companion published beside them (first: {missed[0]}); "
