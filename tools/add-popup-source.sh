@@ -120,8 +120,9 @@ fi
 # the checklist's CSP reminder below needs it populated either way.
 UPSTREAM_HOST=$(printf '%s' "$API_URL" | awk -F/ '{print $3}')
 # It goes into an nginx `set`, proxy_ssl_name and the CSP: a bare DNS
-# name only, so no user@, :port, space or ';' reaches either.
-if [[ -n "$UPSTREAM_HOST" && ! "$UPSTREAM_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; then
+# name only, so no user@, :port, space or ';' reaches either; and a URL
+# without its scheme, which leaves it empty, is refused too.
+if [[ -n "$API_URL" && ! "$UPSTREAM_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; then
     warn "upstream host '$UPSTREAM_HOST' is not a plain host name (no user@, :port or path)"
     exit 1
 fi

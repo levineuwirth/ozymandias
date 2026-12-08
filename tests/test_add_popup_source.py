@@ -77,7 +77,8 @@ class AddPopupSource(unittest.TestCase):
 
     def test_an_upstream_that_is_not_a_host_name_is_refused(self):
         for url in ('https://user@zenodo.org/api/x', 'https://zenodo.org:8443/api/x',
-                    'https://zen;odo.org/api/x', 'https://localhost/api/x'):
+                    'https://zen;odo.org/api/x', 'https://localhost/api/x',
+                    'zenodo.org/records', 'zenodo.org/api/1'):
             with self.subTest(url=url):
                 r, conf = self.run_tool('zenodo', url, answer='y')
                 self.assertEqual(r.returncode, 1)
