@@ -9,6 +9,16 @@
 
 @media print {
 
+    /* Paper has no time. A color transition still running when the page
+       is printed (a theme just toggled, a season's fade) printed its
+       midpoint: a dark page's links came out near their dark-theme ivory
+       (audit 2026-12-08, X2). !important in the engine's layer outranks
+       the site's, so no later rule restarts one on paper. */
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+
     /* ----------------------------------------------------------------
        Hide chrome.
 
