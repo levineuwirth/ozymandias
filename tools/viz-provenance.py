@@ -131,6 +131,11 @@ def cmd_check(dirs: list[Path]) -> int:
     for d in dirs:
         manifest = d / MANIFEST
         rel = os.path.relpath(d, SITE_ROOT)
+        # `write` records CSVs only and makes no manifest for a directory
+        # without one (a figure drawn from YAML, say); asking for one here
+        # would fail a check that `make viz-provenance` cannot satisfy.
+        if not manifest.is_file() and not any(d.glob("*.csv")):
+            continue
         if not manifest.is_file():
             print(f"{rel}: no {MANIFEST} — run `make viz-provenance`")
             problems += 1
