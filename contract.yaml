@@ -237,6 +237,11 @@ contexts:
     # the URL it resolves to (Contexts.licenseUrlField).
     license: Public domain
     license-url-resolved: https://creativecommons.org/publicdomain/mark/1.0/
+  # An archive wrapper's mark (Archive.archiveEntryCtx): the page presents
+  # a work that is not the site's, under its source's terms, so neither
+  # its head nor its footer claims the site's license for it.
+  archived: &archived
+    archived-work: true
   # The switches a template asks ($if(switch-NAME)$, Config.switchContext),
   # each on, so that what they gate renders and its hooks are checked.
   switches: &switches
@@ -352,7 +357,7 @@ templates:
     hooks: []
 
   templates/partials/footer.html:
-    context: [identity, page, switches]
+    context: [identity, page, switches, archived]
     hooks:
       - selector: footer
         root: true

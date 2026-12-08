@@ -41,7 +41,7 @@ class TemplateIdentityTests(unittest.TestCase):
         build = Path(tmp.name)
         (build / "Probe.hs").write_text('''{-# LANGUAGE OverloadedStrings #-}
 import Config
-import Contexts (contentKindField, pageStylesheetsField)
+import Contexts (contentKindField, pageStylesheetsField, plainField)
 import Dingbat (dingbatField)
 import Themes (themeContext)
 import EngineFiles (assetsField)
@@ -60,7 +60,7 @@ main = hakyll $ do
         item <- getResourceBody
         tpl <- compileTemplateItem (fmap stripHtmlComments item)
         pure (itemSetBody tpl item)
-    let ctx = identityContext <> navigationContext <> scriptContext <> seasonContext <> readerSettingContext <> themeContext <> switchContext <> bundleContext <> pageStylesheetsField <> assetsField <> constField "home" "true"
+    let ctx = identityContext <> navigationContext <> scriptContext <> seasonContext <> readerSettingContext <> themeContext <> switchContext <> bundleContext <> pageStylesheetsField <> assetsField <> plainField <> constField "home" "true"
               <> constField "title" "Piece"
               <> constField "url" "/probe" <> constField "canonical-url" "/probe"
               <> bodyField "body"
