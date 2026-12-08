@@ -92,6 +92,8 @@ def render(script: Path) -> str:
     the theme's directory first on PYTHONPATH."""
     env = script_env()
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(theme_dir()), env.get("PYTHONPATH")]))
+    # As the build runs them (Filters.Viz.scriptEnvironment): no display.
+    env.setdefault("MPLBACKEND", "Agg")
     result = subprocess.run(
         [str(VENV_PYTHON), str(script)],
         cwd=SITE_ROOT,

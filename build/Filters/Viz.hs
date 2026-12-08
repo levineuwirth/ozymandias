@@ -135,7 +135,12 @@ scriptEnvironment = do
     inherited <- getEnvironment
     let rest = [p | Just p <- [lookup "PYTHONPATH" inherited], not (null p)]
         path = foldr1 (\a b -> a ++ [searchPathSeparator] ++ b) (theme : rest)
-    pure (("PYTHONPATH", path) : filter ((/= "PYTHONPATH") . fst) inherited)
+        -- A figure is written to stdout, never shown. With a display in
+        -- the environment, matplotlib chose an interactive backend, and a
+        -- broken Tk failed every figure (2026-12-08); Agg needs none. A
+        -- backend the caller set is kept.
+        backend = [("MPLBACKEND", "Agg") | Nothing <- [lookup "MPLBACKEND" inherited]]
+    pure (("PYTHONPATH", path) : backend ++ filter ((/= "PYTHONPATH") . fst) inherited)
 
 -- | Run @\<python\> <script>@.  Returns the script\'s stdout on success, or an
 --   error message on failure (non-zero exit, missing @script=@ attribute, or
