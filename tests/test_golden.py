@@ -194,6 +194,20 @@ class InvariantTests(unittest.TestCase):
                         if not re.search(r"(?<![\w-])alt(?:\s*=|\s|/?>)", tag)]
                 self.assertEqual(bare, [], "an <img> with no alt")
 
+    def test_mathml_scripts_fractions_and_roots_keep_their_arity(self) -> None:
+        # A space put among a script's places makes markup the browser cannot
+        # read: Firefox drew \log_2 Q as \log 2\,Q (audit 2026-12-08, A01).
+        from xml.etree import ElementTree
+        arity = {"msub": 2, "msup": 2, "munder": 2, "mover": 2, "mfrac": 2, "mroot": 2,
+                 "msubsup": 3, "munderover": 3}
+        for name, out in self.rendered.items():
+            for formula in re.findall(r"<math\b.*?</math>", out, re.S):
+                for node in ElementTree.fromstring(formula).iter():
+                    tag = node.tag.rsplit("}", 1)[-1]
+                    if tag in arity:
+                        with self.subTest(fixture=name, element=tag):
+                            self.assertEqual(len(node), arity[tag], formula)
+
     def test_nothing_is_left_unprocessed(self) -> None:
         for name, out in self.rendered.items():
             prose = CODE_RE.sub("", out)

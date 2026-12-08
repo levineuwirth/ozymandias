@@ -75,9 +75,19 @@ annotate tex e = e { elContent = [Elem (unode "semantics" [presentation, annotat
 --   with a bracket (@\\log n@, @\\log(n)@), and before it after a symbol,
 --   a number or a closing bracket (@n\\log n@, @2\\log\\log n@), where an
 --   operator, a relation or an opening bracket spaces itself.
+--
+--   Spaces go only between the children of an element that takes any
+--   number of them (a row). A script, fraction or root has a fixed number,
+--   one per place: a space inside @\<msub\>@ makes three, which the
+--   browser cannot read, and Firefox showed @\\log_2 Q@ as @\\log 2\\,Q@
+--   (audit 2026-12-08, A01). Those are only recursed into.
 spaceOperators :: Element -> Element
-spaceOperators e = e { elContent = go Nothing (map deeper (elContent e)) }
+spaceOperators e
+    | name e `elem` rows = e { elContent = go Nothing (map deeper (elContent e)) }
+    | otherwise          = e { elContent = map deeper (elContent e) }
   where
+    rows = ["math", "mrow", "mstyle", "mpadded", "mphantom", "msqrt",
+            "menclose", "merror", "mtd"]
     deeper (Elem c) = Elem (spaceOperators c)
     deeper c        = c
     go prev (Elem a : rest)
