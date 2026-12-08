@@ -24,7 +24,7 @@ jobs:
       # against the runner's OpenSSL (3.5 or later), and the binary is
       # cached under its version and the image, so a new release builds
       # once. The libraries go in either way, since the cached binary
-      # links them. As in levineuwirth.org's workflow.
+      # links them. A site's workflow that runs tests/ci.py needs the same.
       - name: sq (OpenSSL backend), its version
         id: sq
         run: |
