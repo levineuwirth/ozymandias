@@ -26,7 +26,21 @@ from tests.target import requires_switch
 STAMP = engine_path("tools/stamp-build-time.py")
 SIGN = engine_path("tools/sign-site.sh")
 PRESET = engine_path("tools/preset-signing-passphrase.sh")
-GPG_PRESET = Path("/usr/lib/gnupg/gpg-preset-passphrase")
+
+
+def gpg_preset() -> Path:
+    """gpg-preset-passphrase where gpgconf says gpg's helpers are, as
+    tools/preset-signing-passphrase.sh finds it, else the usual place."""
+    try:
+        libexec = subprocess.run(["gpgconf", "--list-dirs", "libexecdir"], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        libexec = ""
+    found = Path(libexec) / "gpg-preset-passphrase" if libexec else None
+    return found if found and found.is_file() else Path("/usr/lib/gnupg/gpg-preset-passphrase")
+
+
+GPG_PRESET = gpg_preset()
 FOOTER = '<footer><span class="footer-build-time" data-build-time></span></footer>'
 FINGERPRINT64 = re.compile(r"\b[0-9A-F]{64}\b")
 

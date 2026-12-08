@@ -66,7 +66,10 @@ if [ "$SIGNING_TOOL" = sq ]; then
     exit 0
 fi
 
-GPG_PRESET="/usr/lib/gnupg/gpg-preset-passphrase"
+# Where gpg keeps its helpers: gpgconf knows (/usr/lib/gnupg on Debian,
+# Ubuntu and Arch; a store path on NixOS), else the usual place.
+GPG_PRESET="$(gpgconf --list-dirs libexecdir 2>/dev/null)/gpg-preset-passphrase"
+[ -x "$GPG_PRESET" ] || GPG_PRESET="/usr/lib/gnupg/gpg-preset-passphrase"
 
 # The agent caches by keygrip: the signing subkey's, found from the
 # fingerprint site.yaml records (signing-fingerprint).
