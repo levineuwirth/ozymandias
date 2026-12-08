@@ -518,7 +518,15 @@ def resolve_target(site_dir: str, page_dir: str, path: str) -> str | None:
         base = ""
     if base.startswith(".."):
         return None
-    for candidate in (base, os.path.join(base, "index.html"), base + ".html"):
+    # normpath drops a trailing slash, and with it the difference between
+    # /me and /me/: nginx serves me.html for the first and 404s the second,
+    # which has no me/index.html. A slash asks for the directory's index
+    # only (audit 2026-12-08, X4: a live /me/ link passed this check).
+    if path.endswith("/"):
+        candidates = (os.path.join(base, "index.html"),)
+    else:
+        candidates = (base, os.path.join(base, "index.html"), base + ".html")
+    for candidate in candidates:
         if candidate and os.path.isfile(os.path.join(site_dir, candidate)):
             return candidate
     return None
@@ -600,9 +608,18 @@ def missing_image_targets(site_dir: str, rel: str, text: str) -> list[str]:
             resolved = resolve_local(site_dir, page_dir, url)
             if resolved is None:
                 continue
-            if not os.path.exists(resolved):
+            if not within(site_dir, resolved) or not os.path.exists(resolved):
                 missing.append(url)
     return missing
+
+
+def within(site_dir: str, path: str) -> bool:
+    """Whether a resolved path is inside the site, as the web server sees
+    it: by the path's own components, which is all a URL's `..` can climb.
+    An image found beside the site, not in it, is not published (audit
+    2026-12-08, T05)."""
+    root = os.path.normpath(site_dir)
+    return os.path.commonpath([root, os.path.normpath(path)]) == root
 
 
 def resolve_local(site_dir: str, page_dir: str, url: str) -> str | None:

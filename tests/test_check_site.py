@@ -151,6 +151,31 @@ class CheckSiteTestCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("notes.local.md.gz", output)
 
+    # -- where a link leads ------------------------------------------------
+
+    def test_a_trailing_slash_asks_for_a_directory(self):
+        # /me/ is a 404 when the page is me.html (audit 2026-12-08, X4).
+        self.site.write("me.html", "<!doctype html><title>Me</title>")
+        self.site.write("essays/x.html", '<a href="/me/">me</a> <a href="../me">me</a>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertIn("/me/", output)
+        self.assertNotIn("../me\n", output)
+
+    def test_a_directory_with_its_index_takes_the_slash(self):
+        self.site.write("essays/x.html", '<a href="/essays/one/">one</a> <a href="/">home</a>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+
+    def test_an_image_beside_the_site_is_not_in_it(self):
+        # T05: ../ climbing out of _site found a file there and passed.
+        (self.root.parent / "secret.png").write_text("png")
+        self.addCleanup((self.root.parent / "secret.png").unlink)
+        self.site.write("essays/p.html", '<img src="../../secret.png" alt="s">')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertIn("../../secret.png", output)
+
     # -- companions the pages show ---------------------------------------
 
     def test_a_photo_shown_bare_beside_its_webp_fails_when_webp_is_required(self):
