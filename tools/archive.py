@@ -1264,13 +1264,25 @@ def moved_meaningfully(orig: str, final: str) -> bool:
     return norm(orig) != norm(final)
 
 
+def bot_wall(exc: urllib.error.HTTPError) -> bool:
+    """Whether an error answer is a bot wall rather than the page's own
+    answer: a Cloudflare challenge (`cf-mitigated: challenge`, which MIT
+    Press Direct gives to every scripted request for a live article; audit
+    2026-12-08, C05) or a rate limit. Neither says anything about the page."""
+    if exc.code == 429:
+        return True
+    headers = exc.headers or {}
+    return exc.code in (403, 503) and bool(headers.get("cf-mitigated"))
+
+
 def probe_url(url: str) -> tuple[str, str | None]:
     """Probe a URL for reachability. Returns @(result, new_url)@ where
-    result is 'ok' | 'moved' | 'fail'. HEAD first; any HEAD failure is
-    confirmed with a ranged GET before it counts. Servers answer HEAD
-    wrongly in more ways than 403/405/501: nvlpubs.nist.gov returns 404 to
-    HEAD and 206 to GET for a live document, which was on course to be
-    marked rotted and replaced by the local copy (audit C03)."""
+    result is 'ok' | 'moved' | 'fail' | 'blocked'. HEAD first; any HEAD
+    failure is confirmed with a ranged GET before it counts. Servers answer
+    HEAD wrongly in more ways than 403/405/501: nvlpubs.nist.gov returns
+    404 to HEAD and 206 to GET for a live document, which was on course to
+    be marked rotted and replaced by the local copy (audit C03). A GET
+    stopped by a bot wall is 'blocked': no evidence either way."""
     for method in ("HEAD", "GET"):
         headers = {"User-Agent": user_agent()}
         if method == "GET":
@@ -1287,6 +1299,8 @@ def probe_url(url: str) -> tuple[str, str | None]:
                 exc.close()                    # it holds the response open
             if method == "HEAD":
                 continue                       # confirm with GET
+            if isinstance(exc, urllib.error.HTTPError) and bot_wall(exc):
+                return ("blocked", None)
             return ("fail", None)
     return ("fail", None)
 
@@ -1314,6 +1328,17 @@ def next_state(prev: dict, result: str, new_url: str | None,
                "status-since": prev_since if prev_status == "moved" else iso}
         if new_url:
             rec["new-url"] = new_url
+        return rec
+
+    if result == "blocked":
+        # No evidence: the streak neither grows nor ends, so a page behind a
+        # bot wall never rots on the wall's account, and a real failure
+        # around it still counts.
+        rec = {"status": prev_status, "checked": iso,
+               "consecutive-failures": prev_cf, "status-since": prev_since,
+               "blocked": True}
+        if prev.get("new-url"):
+            rec["new-url"] = prev["new-url"]
         return rec
 
     # result == "fail" — increment the streak; 'status-since' marks its start.
@@ -1363,6 +1388,8 @@ def cmd_check() -> int:
         state[url] = rec
         tally[rec["status"]] = tally.get(rec["status"], 0) + 1
         note = f" -> {new_url}" if new_url else ""
+        if result == "blocked":
+            note += " (blocked by a bot wall; nothing learned)"
         log(f"check: {url}  [{rec['status']}]{note}")
 
     atomic_write_json(STATE_OUT, state)
