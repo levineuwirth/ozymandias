@@ -28,7 +28,8 @@ Usage
 
     --allow-missing-404   downgrade a missing 404.html to a warning
                           (needed until the 404 route lands; see F12)
-    --require-webp        fail on any JPEG/PNG missing its WebP companion
+    --require-webp        fail on any JPEG/PNG missing its WebP companion,
+                          or shown on a page without the one it has
     --warn-only           report everything but exit 0 — diagnostic use
                           only, never for a build that will be deployed
     --max-report N        cap the number of detail lines per check
@@ -48,7 +49,7 @@ import importlib.util
 import os
 import re
 import sys
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -704,6 +705,40 @@ def check_webp(site_dir: str, report: Report, *, as_error: bool) -> None:
                         "run make convert-images with cwebp installed", as_error=as_error)
 
 
+PICTURE_RE = re.compile(r"<picture\b.*?</picture>", re.S | re.I)
+IMG_SRC_RE = re.compile(r"""<img\b[^>]*?\bsrc=["']([^"']+)["']""", re.I)
+
+
+def check_webp_shown(site_dir: str, html_files: list[tuple[str, str]],
+                     report: Report, *, as_error: bool) -> None:
+    """M01 (audit 2026-12-08) — a companion on disk is not one a reader
+    gets. When the ownership record (data/derived-images.json) lost its
+    photography entries, every photograph page went back to bare full-size
+    JPEGs while the WebPs and variants still shipped beside them, and the
+    check above, which looks only at the disk, passed. This one looks at
+    the pages: a JPEG or PNG shown outside a <picture> whose WebP companion
+    is published is one the generator did not pair."""
+    report.check("webp-shown")
+    for full, rel in html_files:
+        bare = PICTURE_RE.sub("", read_text(full))
+        missed = []
+        for src in IMG_SRC_RE.findall(bare):
+            parts = urlsplit(src)
+            if parts.scheme or parts.netloc:
+                continue
+            path = unquote(urlsplit(urljoin("/" + rel.replace(os.sep, "/"), src)).path)
+            stem, ext = os.path.splitext(path)
+            if ext.lower() in (".jpg", ".jpeg", ".png") \
+                    and os.path.isfile(os.path.join(site_dir, (stem + ".webp").lstrip("/"))):
+                missed.append(src)
+        if missed:
+            report.fail("webp-shown", f"{rel}: {len(missed)} image(s) shown without the "
+                        f"WebP companion published beside them (first: {missed[0]}); "
+                        "a raw <img> in the source, or an ownership record "
+                        "(data/derived-images.json) without its entries: "
+                        "make adopt-images", as_error=as_error)
+
+
 def jpeg_gps(path: str) -> bool:
     """Whether a JPEG's EXIF (APP1) carries a GPS IFD pointer (tag 0x8825).
     Reads markers up to the image data only; anything unparseable is
@@ -878,6 +913,7 @@ def main(argv: list[str] | None = None) -> int:
     check_sitemap(site_dir, report)
     check_404(site_dir, report, as_error=not args.allow_missing_404)
     check_webp(site_dir, report, as_error=args.require_webp)
+    check_webp_shown(site_dir, html_files, report, as_error=args.require_webp)
     check_cv_pdfs(site_dir, report)
     check_search_model(site_dir, report)
     check_photo_gps(site_dir, report)

@@ -151,6 +151,35 @@ class CheckSiteTestCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("notes.local.md.gz", output)
 
+    # -- companions the pages show ---------------------------------------
+
+    def test_a_photo_shown_bare_beside_its_webp_fails_when_webp_is_required(self):
+        self.site.write("photos/a.jpg", "jpeg")
+        self.site.write("photos/a.webp", "webp")
+        self.site.write("photos/index.html", '<img src="a.jpg" alt="a">')
+        code, output = self.run_gate("--require-webp")
+        self.assertEqual(code, 1)
+        self.assertIn("photos/index.html: 1 image(s) shown without", output)
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        self.assertIn("photos/index.html", output)
+
+    def test_a_photo_in_its_picture_or_without_a_companion_passes(self):
+        self.site.write("photos/a.jpg", "jpeg")
+        self.site.write("photos/a.webp", "webp")
+        self.site.write("photos/b.jpg", "jpeg")
+        self.site.write("photos/b.webp", "webp")
+        self.site.write("photos/c.png", "png")
+        self.site.write("photos/index.html",
+                        '<picture><source srcset="a.webp" type="image/webp">'
+                        '<img src="a.jpg" alt="a"></picture>'
+                        '<picture>\n<source srcset="/photos/b.webp" type="image/webp">\n'
+                        '<img src="/photos/b.jpg" alt="b">\n</picture>'
+                        '<img src="c.png" alt="c">'
+                        '<img src="https://example.org/photos/a.jpg" alt="far">')
+        code, output = self.run_gate("--require-webp")
+        self.assertNotIn("photos/index.html", output)
+
     # -- the builder's home directory --------------------------------------
 
     def run_as(self, login: str, home: str) -> tuple[int, str]:
