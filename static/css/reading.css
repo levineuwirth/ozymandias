@@ -52,8 +52,12 @@ body.reading-mode.poetry .page-shell > #markdownBody {
 }
 
 
-/* Generous line height and stanza spacing */
-body.reading-mode.poetry .page-shell > #markdownBody > p {
+/* Generous line height and stanza spacing. A poem in another language
+   than the page's sits in a wrapper (::: {lang="de"}), whose stanzas are
+   stanzas all the same: without them here they took prose's spacing and
+   hyphenation, so a verse line could break as "Ge-fühl". */
+body.reading-mode.poetry .page-shell > #markdownBody > p,
+body.reading-mode.poetry .page-shell > #markdownBody > div[lang] > p {
     line-height: 1.85;
     margin-bottom: 1.6rem;
     /* Ragged right — no hyphenation, no justification */
@@ -119,5 +123,83 @@ body.reading-mode.fiction .page-shell > #markdownBody h2 + p::first-line {
 /* Scene breaks (***) — reuse the asterism but give it more breathing room */
 body.reading-mode.fiction .page-shell > #markdownBody hr {
     margin: 3rem 0;
+}
+
+
+/* ============================================================
+   SEQUENCES
+   A part of a sequence (build/Sequences.hs) names its set under
+   the title and ends with the parts on either side of it and the
+   whole. The first part has no "before" and the last no "after":
+   each link keeps its own column, so the whole stays centered.
+   ============================================================ */
+
+.reading-sequence {
+    font-size: var(--step--1);
+    font-style: italic;
+    color: var(--text-muted);
+    margin: 0 0 0.75rem 0;
+}
+
+
+.sequence-nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    gap: 1rem 1.5rem;
+    align-self: center;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: calc(62ch + 2 * var(--page-padding));
+    padding: 0 var(--page-padding);
+    margin: 1rem 0 2rem;
+    font-size: var(--step--1);
+    line-height: 1.35;
+}
+
+
+body.reading-mode.poetry .sequence-nav {
+    max-width: calc(52ch + 2 * var(--page-padding));
+}
+
+
+.sequence-nav a {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-height: 24px;
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+
+.sequence-nav-prev  { grid-column: 1; text-align: left; }
+.sequence-nav-whole { grid-column: 2; text-align: center; }
+.sequence-nav-next  { grid-column: 3; text-align: right; }
+
+
+.sequence-nav-dir {
+    color: var(--text-faint);
+    font-variant-caps: all-small-caps;
+    letter-spacing: calc(0.06em * var(--tracking-scale));
+}
+
+
+.sequence-nav a:hover .sequence-nav-title,
+.sequence-nav a:focus-visible .sequence-nav-title {
+    color: var(--text);
+    text-decoration: underline;
+}
+
+
+/* On a phone the whole takes its own row under its neighbours. */
+@media (max-width: 540px) {
+    .sequence-nav {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .sequence-nav-prev  { grid-column: 1; grid-row: 1; }
+    .sequence-nav-next  { grid-column: 2; grid-row: 1; }
+    .sequence-nav-whole { grid-column: 1 / -1; grid-row: 2; }
 }
 }

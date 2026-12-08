@@ -7,7 +7,12 @@ One build of a small scratch site with a collection in each section:
     collection's entries under it, the newest first;
   · an entry that is a draft is not listed, and neither is an entry of
     another collection or of the section itself;
-  · a collection with no entry says so.
+  · a collection with no entry says so;
+  · a poetry or fiction collection whose landing says `sequence: true`
+    (build/Sequences.hs) lists its entries by `number:`, without dates;
+    each entry links to its set and to the entries on either side; and
+    the section's index lists the set once, as its landing. A draft
+    landing makes no sequence.
 
 The gate at the end of `make build` (tools/check-site.py) meets a blog
 collection's landing in tests/test_blog_images.py.
@@ -26,6 +31,8 @@ from pathlib import Path
 from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
 
 SECTIONS = ("blog", "poetry", "fiction")
+# The sections whose entries can make a sequence.
+READING = ("poetry", "fiction")
 
 
 def page(path: Path, front: str, body: str = "Body.") -> None:
@@ -52,6 +59,18 @@ class CollectionLandings(unittest.TestCase):
             page(at / "other/index.md", "title: Other")
             page(at / "other/elsewhere.md", "title: Elsewhere\ndate: 2026-01-07")
             page(at / "empty/index.md", "title: Empty")
+        for section in READING:
+            at = root / "content" / section
+            # Numbered against the order of their dates, and one without a
+            # number, which comes last; a draft part is not a part.
+            page(at / "cycle/index.md", "title: The cycle\ndate: 2026-01-02\nsequence: true")
+            page(at / "cycle/c.md", "title: Third\ndate: 2026-01-01\nnumber: 3")
+            page(at / "cycle/a.md", "title: First\ndate: 2026-01-06\nnumber: 1")
+            page(at / "cycle/b.md", "title: Second\ndate: 2026-01-08\nnumber: '2'")
+            page(at / "cycle/coda.md", "title: Coda\ndate: 2026-01-02")
+            page(at / "cycle/d.md", "title: Fourth\ndate: 2026-01-02\nnumber: 4\ndraft: true")
+            page(at / "unfinished/index.md", "title: Unfinished\nsequence: true\ndraft: true")
+            page(at / "unfinished/one.md", "title: One\ndate: 2026-01-08\nnumber: 1")
         write_site_config(root)
         # One worker: with several, a build of a site this small has failed
         # in Hakyll's metadata cache before any page was compiled.
@@ -89,6 +108,65 @@ class CollectionLandings(unittest.TestCase):
                 self.assertIn('<main id="markdownBody"', landing)
                 self.assertIn("Nothing has been added to this collection yet.", landing)
                 self.assertNotIn("essay-list-item", landing)
+
+
+    def links(self, html: str) -> list[tuple[str, str]]:
+        return re.findall(r'<a href="([^"]*)"[^>]*>([^<]*)</a>', html)
+
+    def test_a_sequence_s_landing_lists_its_parts_by_number_without_dates(self):
+        for section in READING:
+            with self.subTest(section=section):
+                landing = self.read(f"{section}/cycle/index.html")
+                contents = landing.split("collection-contents", 1)[1].split("</section>", 1)[0]
+                self.assertEqual(self.links(contents),
+                                 [(f"../../{section}/cycle/a.html", "First"),
+                                  (f"../../{section}/cycle/b.html", "Second"),
+                                  (f"../../{section}/cycle/c.html", "Third"),
+                                  (f"../../{section}/cycle/coda.html", "Coda")])
+                self.assertNotIn("essay-list-date", contents)
+
+    def test_a_part_links_to_its_set_and_its_neighbours(self):
+        def nav(name):
+            page = self.read(f"{section}/cycle/{name}.html")
+            self.assertIn('<p class="reading-sequence">from <a href="../../'
+                          f'{section}/cycle/">The cycle</a></p>', page)
+            found = re.search(r'<nav class="sequence-nav"[^>]*>(.*?)</nav>', page, re.S)
+            self.assertIsNotNone(found, f"{name} has no sequence navigation")
+            return [(cls, href) for cls, href in
+                    re.findall(r'<a class="sequence-nav-([a-z]+)" href="([^"]*)"', found.group(1))]
+        for section in READING:
+            with self.subTest(section=section):
+                at = f"../../{section}/cycle/"
+                self.assertEqual(nav("a"), [("whole", at), ("next", at + "b.html")])
+                self.assertEqual(nav("b"), [("prev", at + "a.html"), ("whole", at), ("next", at + "c.html")])
+                self.assertEqual(nav("coda"), [("prev", at + "c.html"), ("whole", at)])
+                self.assertIn('rel="next"', self.read(f"{section}/cycle/a.html"))
+
+    def test_the_section_index_lists_a_sequence_once_as_its_landing(self):
+        for section in READING:
+            with self.subTest(section=section):
+                index = re.search(r'<main id="markdownBody"[^>]*>(.*?)</main>',
+                                  self.read(f"{section}/index.html"), re.S).group(1)
+                # Newest first, the set at its landing's date; the parts of a
+                # draft landing's set are loose pieces.
+                self.assertEqual([title for _, title in self.links(index)],
+                                 ["Alone", "One", "Elsewhere", "Day two", "Day one", "The cycle"])
+                self.assertIn(f'href="../{section}/cycle/"', index)
+
+    def test_a_draft_landing_makes_no_sequence(self):
+        for section in READING:
+            with self.subTest(section=section):
+                page = self.read(f"{section}/unfinished/one.html")
+                self.assertNotIn("sequence-nav", page)
+                self.assertNotIn("reading-sequence", page)
+
+    def test_a_page_outside_a_sequence_has_no_sequence_navigation(self):
+        for section in READING:
+            for name in ("alone.html", "trip/day-one.html"):
+                with self.subTest(section=section, page=name):
+                    page = self.read(f"{section}/{name}")
+                    self.assertNotIn('class="sequence-nav"', page)
+                    self.assertNotIn('class="reading-sequence"', page)
 
 
 if __name__ == "__main__":

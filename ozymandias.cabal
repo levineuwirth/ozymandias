@@ -50,6 +50,7 @@ executable site
         Stats
         Stability
         Scholar
+        Sequences
         SvgColor
         Tags
         TagMap

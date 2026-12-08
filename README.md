@@ -593,6 +593,17 @@ lacks, for a site that doesn't push the engine itself.
   tag, the sitemap (which leaves the page out) and this check (a flagged
   page cannot be one). Flag papers only: Scholar distrusts a site that
   marks up pages that are not papers.
+- **Sequences:** a collection of poems or stories (a directory under
+  `content/poetry/` or `content/fiction/` with an `index.md`) whose landing
+  says `sequence: true` is one work in parts, read in order: a cycle of
+  poems, a story's chapters (`build/Sequences.hs`). Each part gives its
+  place with `number:` (1, 2, 3, …); a part without one follows the
+  numbered ones, by file name. The landing lists the parts by number,
+  without their dates; each part names its set under its title and ends
+  with links to the parts before and after it and to the whole; and the
+  section's index lists the set once, as its landing, in place of its
+  parts. The landing's `date:` places it there (else its newest part's).
+  A landing that is a draft makes no sequence.
 
 ## This repository
 

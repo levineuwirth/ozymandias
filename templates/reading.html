@@ -5,6 +5,7 @@ $if(switch-reading-progress)$<div id="reading-progress" aria-hidden="true" data-
     <div class="frontmatter-title">
         <h1 class="page-title">$title$</h1>
         $if(subtitle)$<p class="essay-subtitle">$subtitle$</p>$endif$
+        $if(sequence-title)$<p class="reading-sequence">from <a href="$sequence-url$">$sequence-title$</a></p>$endif$
         $partial("templates/partials/metadata-header.html")$
     </div>$if(standing)$
     <div class="frontmatter-mark-slot frontmatter-mark-slot--right">$standing$</div>$endif$
@@ -28,4 +29,13 @@ $if(switch-reading-progress)$<div id="reading-progress" aria-hidden="true" data-
 <main id="markdownBody" data-pagefind-body$if(no-collapse)$ data-no-collapse$endif$>
     $body$
 </main>
+$if(sequence-title)$
+<!-- A part of a sequence (build/Sequences.hs): the parts on either side
+     and the whole. The first part has no "before", the last no "after". -->
+<nav class="sequence-nav" aria-label="$sequence-title$" data-pagefind-ignore="all">
+    $if(sequence-prev-url)$<a class="sequence-nav-prev" href="$sequence-prev-url$" rel="prev"><span class="sequence-nav-dir">Before</span> <span class="sequence-nav-title">$sequence-prev-title$</span></a>$endif$
+    <a class="sequence-nav-whole" href="$sequence-url$"><span class="sequence-nav-dir">The whole</span> <span class="sequence-nav-title">$sequence-title$</span></a>
+    $if(sequence-next-url)$<a class="sequence-nav-next" href="$sequence-next-url$" rel="next"><span class="sequence-nav-dir">After</span> <span class="sequence-nav-title">$sequence-next-title$</span></a>$endif$
+</nav>
+$endif$
 $partial("templates/partials/page-footer.html")$

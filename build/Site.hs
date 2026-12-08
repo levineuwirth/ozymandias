@@ -54,6 +54,7 @@ import Tags       (buildAllTags, applyTagRules, pageMapContext, portalShelfConte
 import Pagination (blogPaginateRules)
 import Stability  (resolveStability)
 import Scholar    (scholarFields, scholarlyPapers, scholarPdfRules)
+import Sequences  (collapseSequences, sequenceFields, sequenceOrder)
 import Sections   (contentPageRoute, contentRoute, listedSection, sectionLanding, sectionOfRoute, tagPageUrl)
 import Stats      (statsRules)
 import Utils      (applySiteFrame, cacheDirFor, confidencePercent, escapeHtml, formatIso, inDefault,
@@ -783,7 +784,7 @@ rules = do
         route   pageRoute
         compile $ poetryCompiler
             >>= saveSnapshot "content"
-            >>= inDefault "templates/reading.html" (pageMapContext <> poetryCtx)
+            >>= inDefault "templates/reading.html" (pageMapContext <> sequenceFields <> poetryCtx)
 
     -- Collection index pages (e.g. content/poetry/shakespeare-sonnets/index.md).
     -- See 'collectionCtx' for the rendering contract. A landing that is
@@ -803,7 +804,7 @@ rules = do
         route   pageRoute
         compile $ fictionCompiler
             >>= saveSnapshot "content"
-            >>= inDefault "templates/reading.html" (pageMapContext <> fictionCtx)
+            >>= inDefault "templates/reading.html" (pageMapContext <> sequenceFields <> fictionCtx)
 
     -- Fiction collection index pages
     -- (content/fiction/<collection>/index.md → fiction/<collection>/index.html).
@@ -934,11 +935,12 @@ rules = do
     -- Nav, the home portal grid, and the library all link /poetry/; this
     -- rule is what keeps those links from 404ing. Lists flat poems and
     -- collection poems alike; collection index pages are excluded by
-    -- 'P.poetryPattern' itself.
+    -- 'P.poetryPattern' itself. A sequence ('Sequences') is listed once,
+    -- as its landing, in place of its poems.
     forM_ (listed "poetry") $ \section -> create [fromFilePath (sectionLanding section)] $ do
         route idRoute
         compile $ do
-            poems <- recentFirst =<< loadAll (P.poetryPattern .&&. hasNoVersion)
+            poems <- collapseSequences =<< loadAll (P.poetryPattern .&&. hasNoVersion)
             let ctx =
                     listField "essays" poetryCtx (return poems)
                     <> constField "title"  (sectionLandingTitle section)
@@ -957,7 +959,7 @@ rules = do
     forM_ (listed "fiction") $ \section -> create [fromFilePath (sectionLanding section)] $ do
         route idRoute
         compile $ do
-            stories <- recentFirst =<< loadAll (P.fictionPattern .&&. hasNoVersion)
+            stories <- collapseSequences =<< loadAll (P.fictionPattern .&&. hasNoVersion)
             let ctx =
                     listField "essays" fictionCtx (return stories)
                     <> constField "title"  (sectionLandingTitle section)
@@ -1641,7 +1643,9 @@ rules = do
 --   Entries are ordered by display date, newest first — the same ordering
 --   the library and @\/new.html@ use, so a revised poem does not sort
 --   under its original date on one surface and its revision date on
---   another.
+--   another. A landing that makes a sequence ('Sequences') lists them by
+--   their @number:@ instead, first to last, and says @sequence@ so the
+--   template can leave their dates off.
 --
 --   @has-collection-entries@ gates the template's empty state. An empty
 --   'listField' renders as nothing at all rather than as "no items", which
@@ -1654,16 +1658,20 @@ collectionCtx :: Pattern            -- ^ the section's entry pattern
 collectionCtx childPattern childCtx baseCtx = do
     ident <- getUnderlying
     let dir = takeDirectory (toFilePath ident)
-    children <- recentFirstByDisplay
-                    =<< loadAll (childPattern
-                                  .&&. fromGlob (dir ++ "/*.md")
-                                  .&&. hasNoVersion)
-    let entriesFld
+    found <- loadAll (childPattern
+                      .&&. fromGlob (dir ++ "/*.md")
+                      .&&. hasNoVersion)
+    inSequence <- sequenceOrder ident found
+    children <- maybe (recentFirstByDisplay found) return inSequence
+    -- An entry's own context carries @sequence@ too: a @$for$@ sees only
+    -- the list's fields, not the landing's.
+    let sequenceFld = maybe mempty (const (constField "sequence" "true")) inSequence
+        entriesFld
             | null children = mempty
             | otherwise =
-                  listField "collection-entries" childCtx (return children)
+                  listField "collection-entries" (sequenceFld <> childCtx) (return children)
                   <> constField "has-collection-entries" "true"
-    return (entriesFld <> constField "collection" "true" <> baseCtx)
+    return (entriesFld <> sequenceFld <> constField "collection" "true" <> baseCtx)
 
 -- ---------------------------------------------------------------------------
 -- Sitemap

@@ -10,7 +10,9 @@
 
      Children come from the `collection-entries` listField built by
      Site.rules from the sibling files in the same directory, most recent
-     first. A collection with no entries yet gets a reader-facing empty
+     first; a sequence's (build/Sequences.hs) come first to last, without
+     their dates, which say when they were added rather than where they
+     stand. A collection with no entries yet gets a reader-facing empty
      state rather than a silently missing list. -->
 <main id="markdownBody"$if(search-exclude)$ data-pagefind-ignore="all"$else$ data-pagefind-body$endif$>
     <h1 class="page-title">$title$</h1>
@@ -25,9 +27,9 @@
             $for(collection-entries)$
             <li class="essay-list-item">
                 <a href="$canonical-url$">$title$</a>
-                $if(date-display)$
+                $if(sequence)$$else$$if(date-display)$
                 <time class="essay-list-date" datetime="$date-iso$">$date-display$</time>
-                $endif$$if(own-license)$<span class="essay-list-rights">$own-license$</span>$endif$
+                $endif$$endif$$if(own-license)$<span class="essay-list-rights">$own-license$</span>$endif$
                 $if(abstract)$
                 <p class="essay-list-abstract">$abstract$</p>
                 $endif$
