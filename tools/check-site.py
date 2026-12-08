@@ -327,6 +327,68 @@ def check_private_files(site_dir: str, report: Report) -> None:
                     break
 
 
+# Text a site publishes as files, where a path on the builder's machine can
+# hide: pages, data, sources, notes, and the members of a ZIP of them.
+TEXT_SUFFIXES = (".html", ".htm", ".xhtml", ".md", ".markdown", ".txt", ".json",
+                 ".jsonl", ".xml", ".rss", ".atom", ".csv", ".tsv", ".yaml", ".yml",
+                 ".toml", ".js", ".mjs", ".css", ".svg", ".tex", ".bib", ".py",
+                 ".sh", ".hs", ".ly", ".log", ".ipynb")
+# Accounts many machines share. Their homes say nothing about who built the
+# site, and vendored bundles built elsewhere name them (a library built on a
+# CI runner names /home/runner/).
+SHARED_ACCOUNTS = frozenset({"root", "runner"})
+
+
+def home_needles() -> list[bytes]:
+    """The building account's home directory, as published text would spell
+    it. Read from the running account, never written down: the engine names
+    no one, and a site need not list its author's login anywhere."""
+    import getpass
+    try:
+        login = getpass.getuser()
+    except (KeyError, OSError):
+        return []
+    if not login or login in SHARED_ACCOUNTS:
+        return []
+    homes = {f"/home/{login}/", f"/Users/{login}/"}
+    home = os.path.expanduser("~").rstrip("/")
+    if home not in ("", "/root"):
+        homes.add(home + "/")
+    return sorted(h.encode() for h in homes)
+
+
+def check_home_paths(site_dir: str, report: Report) -> None:
+    """X1 (audit 2026-12-08) — no published file names the home directory of
+    the account that built it: a report's command line, a build manifest's
+    log path. The detail names the file, not the path, so the check's own
+    output repeats no login either."""
+    import zipfile
+    report.check("home-paths")
+    needles = home_needles()
+    if not needles:
+        return
+
+    def leaks(data: bytes) -> bool:
+        return any(n in data for n in needles)
+
+    for full, rel in walk_files(site_dir):
+        lower = rel.lower()
+        if lower.endswith(TEXT_SUFFIXES):
+            with open(full, "rb") as handle:
+                if leaks(handle.read()):
+                    report.error("home-paths", f"{rel}: names the builder's home directory")
+        elif lower.endswith(".zip"):
+            try:
+                with zipfile.ZipFile(full) as archive:
+                    for member in archive.infolist():
+                        if member.filename.lower().endswith(TEXT_SUFFIXES) \
+                                and leaks(archive.read(member)):
+                            report.error("home-paths", f"{rel}: {member.filename} "
+                                         "names the builder's home directory")
+            except (zipfile.BadZipFile, OSError) as exc:
+                report.error("home-paths", f"{rel}: unreadable ZIP ({exc})")
+
+
 def check_no_drafts_dir(site_dir: str, report: Report) -> None:
     """B08 — dev drafts must not be present in a production tree."""
     report.check("drafts-dir")
@@ -808,6 +870,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     check_private_files(site_dir, report)
+    check_home_paths(site_dir, report)
     check_no_drafts_dir(site_dir, report)
     check_html_corpus(site_dir, html_files, report)
     for rel in site_feeds():

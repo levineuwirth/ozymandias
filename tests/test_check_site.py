@@ -151,6 +151,50 @@ class CheckSiteTestCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("notes.local.md.gz", output)
 
+    # -- the builder's home directory --------------------------------------
+
+    def run_as(self, login: str, home: str) -> tuple[int, str]:
+        with mock.patch("getpass.getuser", return_value=login), \
+                mock.patch.dict(os.environ, {"HOME": home}):
+            return self.run_gate()
+
+    def test_a_page_naming_the_builders_home_fails_without_repeating_it(self):
+        self.site.write("essays/x/REPORT.md",
+                        "Run `PY=/home/builder/site/.venv/bin/python`.")
+        code, output = self.run_as("builder", "/home/builder")
+        self.assertEqual(code, 1)
+        self.assertIn("essays/x/REPORT.md", output)
+        self.assertNotIn("/home/builder", output)
+
+    def test_a_home_outside_home_is_found_too(self):
+        self.site.write("data/manifest.json", '{"logs": "/srv/people/builder/tmp/x"}')
+        code, output = self.run_as("builder", "/srv/people/builder")
+        self.assertEqual(code, 1)
+        self.assertIn("data/manifest.json", output)
+
+    def test_a_zip_member_naming_the_builders_home_fails(self):
+        import zipfile
+        path = self.root / "essays/x/bundle.zip"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("bundle/README.txt", "ok")
+            archive.writestr("bundle/REPORT.html", "<code>/Users/builder/x</code>")
+        code, output = self.run_as("builder", "/Users/builder")
+        self.assertEqual(code, 1)
+        self.assertIn("essays/x/bundle.zip: bundle/REPORT.html", output)
+
+    def test_other_homes_and_the_login_as_a_word_pass(self):
+        self.site.write("source/WRITING.md", "textedit:///home/you/scores/x.ly")
+        self.site.write("static/vendor.min.js", 'x("file:///home/runner/work/x")')
+        self.site.write("search/tokenizer.json", '{"builder": 6312}')
+        code, output = self.run_as("builder", "/home/builder")
+        self.assertEqual(code, 0, output)
+
+    def test_a_shared_account_is_not_a_person(self):
+        self.site.write("static/vendor.min.js", 'x("file:///home/runner/work/x")')
+        code, output = self.run_as("runner", "/home/runner")
+        self.assertEqual(code, 0, output)
+
     def test_pycache_directory_fails(self):
         self.site.write("source/tools/__pycache__/embed.cpython-313.pyc", "x")
         code, output = self.run_gate()
