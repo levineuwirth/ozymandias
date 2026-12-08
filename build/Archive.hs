@@ -455,6 +455,9 @@ archiveEntryCtx :: ArchiveEntry -> Context String
 archiveEntryCtx ae = mconcat
     [ constField "title"            (pvTitle pv)
     , constField "archive"          "true"
+    -- The page wraps someone else's work: no template may put the site's
+    -- license on it, in the head or the footer (audit 2026-12-08, C02).
+    , constField "archived-work"    "true"
     , constField "robots-noindex"   "true"
     -- C01: without this the page falls through to a body excerpt, which
     -- on an archive wrapper is the banner label ("Archived copy").
