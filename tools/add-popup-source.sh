@@ -119,11 +119,20 @@ fi
 # fetch) case is exactly when the host must be added to connect-src, so
 # the checklist's CSP reminder below needs it populated either way.
 UPSTREAM_HOST=$(printf '%s' "$API_URL" | awk -F/ '{print $3}')
+# It goes into an nginx `set`, proxy_ssl_name and the CSP: a bare DNS
+# name only, so no user@, :port, space or ';' reaches either.
+if [[ -n "$UPSTREAM_HOST" && ! "$UPSTREAM_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; then
+    warn "upstream host '$UPSTREAM_HOST' is not a plain host name (no user@, :port or path)"
+    exit 1
+fi
 if [[ "$NEEDS_PROXY" -eq 1 ]]; then
     UPSTREAM_PATH=$(printf '%s' "$API_URL" | awk -F/ 'BEGIN{OFS="/"} {$1=""; $2=""; $3=""; print}' | sed 's|^///||')
+    UPSTREAM_PATH="${UPSTREAM_PATH%%\?*}"
+    UPSTREAM_ARGS=""
+    [[ "$API_URL" == *"?"* ]] && UPSTREAM_ARGS="${API_URL#*\?}"
     PROXY_PATH="/proxy/$NAME/"
-    PROXY_API_URL="$PROXY_PATH${UPSTREAM_PATH%%\?*}"
-    [[ "$API_URL" == *"?"* ]] && PROXY_API_URL="$PROXY_API_URL?${API_URL#*\?}"
+    PROXY_API_URL="$PROXY_PATH$UPSTREAM_PATH"
+    [[ -n "$UPSTREAM_ARGS" ]] && PROXY_API_URL="$PROXY_API_URL?$UPSTREAM_ARGS"
 else
     PROXY_API_URL="$API_URL"
 fi
@@ -157,19 +166,69 @@ EOF
 
 # ── nginx proxy block ────────────────────────────────────────────────
 
+# A shape guard from the sample: literal characters escaped, each run of
+# digits (an id, mostly) widened to \d{1,20}. A sample with anything
+# outside the safe set gets a guard that matches nothing, to be written
+# by hand. Either way it is a first draft of the allow-list the other
+# proxies keep (see the head of popup-proxy.conf), not a finished one.
+shape() {  # TEXT ALLOWED-CHARS-REGEX
+    if [[ -z "$1" || ! "$1" =~ ^[$2]+$ ]]; then printf 'TODO-write-this-shape'; return; fi
+    printf '%s' "$1" | sed -e 's/[.[\*^$()+?{}|\\]/\\&/g' -e 's/[0-9][0-9]*/\\d{1,20}/g'
+}
+
 if [[ "$NEEDS_PROXY" -eq 1 ]]; then
+    VAR="upstream_${NAME//-/_}"
+    PATH_SHAPE="$(shape "$UPSTREAM_PATH" 'A-Za-z0-9._~/%-')"
+    if [[ -n "$UPSTREAM_ARGS" ]]; then
+        ARGS_GUARD="    if (\$args !~ \"^$(shape "$UPSTREAM_ARGS" 'A-Za-z0-9._~%=&+-')\$\") { return 404; }"
+    else
+        ARGS_GUARD="    if (\$args) { return 404; }"
+    fi
     echo
     bold "── nginx block for $NGINX_CONF ──"
+    dim   "   Modeled on the PubMed block there: check the shape guards against what popups.js sends."
     NGINX_BLOCK=$(cat <<EOF
 
 # ── $LABEL ───────────────────────────────────────────────────────────
-# TODO: note the upstream + why it's CORS-broken + cache justification.
-location /proxy/$NAME/ {
-    set \$upstream_$NAME $UPSTREAM_HOST;
-    proxy_pass https://\$upstream_$NAME/;
-    proxy_set_header Host \$upstream_$NAME;
+# TODO: the upstream, why it needs a proxy, and where popups.js builds
+# the URL (file:line), as the blocks above have.
+location ^~ /proxy/$NAME/ {
+    if (\$request_method !~ "^(?:GET|HEAD)\$") { return 404; }
+
+    # Only the shape popups.js sends; anything else is refused, so the
+    # upstream's other pages are not served under this origin (S03).
+    if (\$uri !~ "^/proxy/$NAME/$PATH_SHAPE\$") { return 404; }
+$ARGS_GUARD
+
+    set \$$VAR $UPSTREAM_HOST;
+    # Prefix-strip explicitly: a URI part on a variable proxy_pass
+    # replaces the whole request URI (see the arXiv Atom block).
+    rewrite ^/proxy/$NAME/(.*)\$ /\$1 break;
+    proxy_pass https://\$$VAR;
+    proxy_set_header Host \$$VAR;
     proxy_set_header User-Agent "$HOST popup-proxy ($CONTACT)";
-    proxy_ssl_server_name on;
+
+    proxy_ssl_server_name        on;
+    proxy_ssl_name               \$$VAR;
+    proxy_ssl_verify             on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth       2;
+
+    proxy_set_header Cookie        "";
+    proxy_set_header Authorization "";
+    proxy_hide_header Set-Cookie;
+    proxy_ignore_headers Set-Cookie;
+
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header Content-Security-Policy;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header Access-Control-Allow-Origin;
+    include snippets/security-headers.conf;
+    include snippets/security-framing.conf;
+    # Data for fetch(), never a document: opened directly, it is inert.
+    add_header Content-Security-Policy "sandbox; default-src 'none'" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
 
     proxy_cache popup_proxy;
     proxy_cache_valid 200 30d;
