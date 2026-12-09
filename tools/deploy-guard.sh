@@ -9,7 +9,8 @@
 #       line, `VPS_PATH=/var/www/x  # docroot`) and one trailing slash
 #       removed (the typo `/var/www/` is otherwise one directory too high,
 #       and is then refused as too short). Refuses
-#       an empty, relative or short path, `..`, `//`, and inner whitespace.
+#       an empty, relative or short path, `..`, `//`, inner whitespace, and
+#       any character but letters, digits, `.`, `_`, `-` and `/`.
 #       The Makefile's VPS_DOCROOT derives the same string for any path
 #       this accepts.
 #
@@ -39,6 +40,10 @@ docroot)
     case "$p" in
         *[[:space:]]*) refuse "VPS_PATH='$p' contains whitespace — a comment on its .env line?" ;;
         *//*|*/../*|*/..|*/./*|*/.) refuse "VPS_PATH=$p is not a plain path" ;;
+        # The atomic deploy quotes the path in single quotes for a remote
+        # shell: a quote, or anything a shell reads, is refused, not escaped
+        # (audit 2026-12-08, D05).
+        *[!A-Za-z0-9._/-]*) refuse "VPS_PATH=$p has a character other than letters, digits, . _ - and /" ;;
     esac
     # A docroot is at least three components deep (/var/www/<site>); this
     # also refuses every shallower parent: /var/www, /srv/http, /home/<user>.

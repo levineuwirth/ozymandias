@@ -40,6 +40,15 @@ class Docroot(unittest.TestCase):
                     "/srv//http/site", "/srv/http/../etc/x"):
             self.assertEqual(guard("docroot", raw).returncode, 1, repr(raw))
 
+    def test_a_character_a_shell_reads_is_refused(self):
+        # The atomic deploy puts the path in single quotes for a remote
+        # shell (audit 2026-12-08, D05).
+        for raw in ("/var/www/a'b", '/var/www/a"b', "/var/www/a$b", "/var/www/a`b`",
+                    "/var/www/a;b", "/var/www/a\\b", "/var/www/a*b"):
+            done = guard("docroot", raw)
+            self.assertEqual(done.returncode, 1, repr(raw))
+            self.assertIn("a character other than", done.stderr)
+
 
 @unittest.skipUnless(shutil.which("rsync"), "rsync not on PATH")
 class Target(unittest.TestCase):
