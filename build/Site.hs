@@ -194,6 +194,15 @@ standaloneScoreRules pages =
             route   $ stripPrefixRoute ("content/" ++ dir ++ "/")
             compile copyFileCompiler
 
+-- | A dependency on the assets matching a pattern, a withheld draft's
+--   left out. The dependency asks Hakyll for its files while the rules
+--   run, before 'Drafts.withoutUnpublished' takes the draft's away; a
+--   draft's figure or score was then a file the dependency could never
+--   find compiled, and every build recompiled what depended on it
+--   (audit 2026-12-08, H03).
+withheldAssetsOut :: Pattern -> Pattern
+withheldAssetsOut p = hasNoVersion .&&. p .&&. complement P.unpublished
+
 -- | The rules for one of site.yaml's standalone pages: the page at its
 --   route, compiled with its context's compiler and rendered into its
 --   template, and, with @scores@, the score fragments beside its source.
@@ -207,7 +216,7 @@ standaloneScoreRules pages =
 --   why a page with scores lives in a directory of its own.
 standaloneRules :: Standalone -> Rules ()
 standaloneRules page = do
-    scoreDeps <- mapM (makePatternDependency . (hasNoVersion .&&.) . standaloneScoreFragments)
+    scoreDeps <- mapM (makePatternDependency . withheldAssetsOut . standaloneScoreFragments)
                       (standaloneScoreDir page)
     rulesExtraDependencies scoreDeps $ match (fromList [fromFilePath (standaloneSource page)]) $ do
         route   $ constRoute (standaloneRoute page)
@@ -645,7 +654,7 @@ rules = do
     -- without it.
     let vizTheme | switchOn cfg "viz" = "tools/viz_theme.py" .||. "engine/tools/viz_theme.py"
                  | otherwise          = fromList []
-    figureDep <- makePatternDependency $ hasNoVersion .&&.
+    figureDep <- makePatternDependency $ withheldAssetsOut
                      (     "content/essays/**/figures/**"
                       .||. "content/essays/**/*.dims.yaml"
                       -- Essays embed site-wide images from /images/; their
@@ -830,7 +839,7 @@ rules = do
         -- removing a realization would otherwise leave the reader stale. It is
         -- also the only dependency on the score pages that 'scorePageList'
         -- lists, which records none of its own (audit H06).
-        musicScoreDep <- makePatternDependency $ hasNoVersion .&&. (
+        musicScoreDep <- makePatternDependency $ withheldAssetsOut (
                              "content/music/**/*.svg" .||. "content/music/**/*.json"
                              .||. "content/music/**/*.webp")
 
