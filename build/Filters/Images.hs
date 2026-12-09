@@ -48,7 +48,7 @@ import           Text.Pandoc.Definition
 import qualified Text.Pandoc          as Pandoc
 import           Text.Pandoc.Options  (HTMLMathMethod (..), WriterOptions (..))
 import qualified Filters.Math         as Math
-import           Text.Pandoc.Walk     (walk, walkM)
+import           Text.Pandoc.Walk     (query, walk, walkM)
 import           System.Directory     (doesFileExist)
 import           System.FilePath      (replaceExtension, takeExtension, (</>))
 import qualified Utils                as U
@@ -97,6 +97,17 @@ apply srcDir doc = do
 --   Pandoc's default emission, which is already correct for those
 --   cases.
 transformBlock :: FilePath -> Block -> IO Block
+transformBlock srcDir (Figure figAttr caption [Plain [Image imgAttr alt target]])
+    -- A caption that repeats the alt is hidden from screen readers, by
+    -- Pandoc's writer and by 'synthesizeFigure' alike; a link in it then
+    -- took keyboard focus inside aria-hidden (audit 2026-12-08, A05). Such
+    -- a caption is rendered here, on both paths, and left exposed: the
+    -- credit is read twice, but its link is reachable and named.
+    | sameAsAlt caption alt && hasLink caption = do
+        img <- renderImg srcDir imgAttr alt target True
+        pure $ RawBlock (Format "html") $
+            renderFigure figAttr (renderInlinesToHtml [img])
+                         (renderFigcaption (captionInlines caption) False)
 transformBlock srcDir b@(Figure figAttr caption [Plain [Image imgAttr alt target]]) = do
     let src = T.unpack (fst target)
     if not (isLocalRaster src)
@@ -130,6 +141,21 @@ synthesizeFigure srcDir figAttr caption imgAttr alt target = do
         useAriaHide = capText == altText && not (T.null altText)
     pure $ RawBlock (Format "html") $
         renderFigure figAttr pictureHtml (renderFigcaption capInlines useAriaHide)
+
+-- | The caption says what the alt says: the case in which a figcaption is
+--   hidden from screen readers.
+sameAsAlt :: Caption -> [Inline] -> Bool
+sameAsAlt caption alt =
+    let altText = U.inlinesText alt
+    in  not (T.null altText) && U.inlinesText (captionInlines caption) == altText
+
+-- | Whether the caption holds a link, which takes keyboard focus.
+hasLink :: Caption -> Bool
+hasLink = not . null . query link . captionInlines
+  where
+    link :: Inline -> [()]
+    link Link{} = [()]
+    link _      = []
 
 -- | An image inside a link must not open the lightbox: the click belongs to
 --   the link. 'walkM' visits an image before the link around it, so the

@@ -47,6 +47,10 @@ A decorative one, ![](plain.png){.decorative}, and one in a picture, ![](plate.p
 
 As [](#fig-plate) shows, and as [the plate](#fig-plate) says in other words.
 
+![A credit, with [its source](https://example.org/plate).](plate.png)
+
+![A credit for a plain image, with [its source](https://example.org/plain).](plain.png)
+
 ::: aftermatter
 Closing matter.
 :::

@@ -184,6 +184,18 @@ class InvariantTests(unittest.TestCase):
             with self.subTest(fixture=name):
                 self.assertEqual(sorted({i for i in ids if ids.count(i) > 1}), [])
 
+    def test_nothing_focusable_is_hidden_from_screen_readers(self) -> None:
+        # A credit's link inside <figcaption aria-hidden="true"> took Tab
+        # focus where a screen reader could not name it (audit 2026-12-08,
+        # A05). aria-hidden content is never interactive.
+        hidden = re.compile(r'<(\w+)\b[^>]*\baria-hidden="true"[^>]*>(.*?)</\1>', re.S)
+        for name, out in self.rendered.items():
+            with self.subTest(fixture=name):
+                focusable = [m.group(0)[:120] for m in hidden.finditer(out)
+                             if re.search(r'<(?:a\s[^>]*href|button|input|select|textarea)\b',
+                                          m.group(2))]
+                self.assertEqual(focusable, [])
+
     def test_every_image_has_alt(self) -> None:
         # An image without a description must say {.decorative}
         # (build/Filters/Images.hs); check-site refuses a bare <img>.
