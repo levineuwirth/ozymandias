@@ -9,7 +9,7 @@
             $if(tag-facts)$<p class="tag-facts">$tag-facts$</p>$endif$
             $if(tag-within)$
             <ul class="tag-within-list" aria-label="Within">
-                $for(tag-within)$<li><a href="$within-url$">$within-name$</a><span class="tag-within-count" aria-label="$within-count$">$within-n$</span></li>$endfor$
+                $for(tag-within)$<li><a href="$within-url$">$within-name$</a><span class="tag-within-count"><span aria-hidden="true">$within-n$</span><span class="visually-hidden">$within-count$</span></span></li>$endfor$
             </ul>
             $endif$
         </div>

@@ -131,16 +131,18 @@
 }
 
 
-/* Shared heading style for full-width section headings */
-.meta-footer-full > h3,
+/* Shared heading style for full-width section headings. The footer's
+   headings are h2, the page's own sections, not h3 under the title
+   (audit 2026-12-08, V05); a site's older override may still say h3. */
+.meta-footer-full > :is(h2, h3),
 /* The row of the record, the map, the history and Rights names its
    sections only to a screen reader (each heading visually hidden): what
    each holds says what it is. What follows the heading starts the line. */
-.meta-footer-section > h3.visually-hidden + * {
+.meta-footer-section > :is(h2, h3).visually-hidden + * {
     margin-top: 0;
 }
 
-.meta-footer-section h3 {
+.meta-footer-section :is(h2, h3) {
     font-size: var(--step--2);
     font-weight: var(--weight-semibold);
     font-variant-caps: all-small-caps;
@@ -266,7 +268,7 @@
 /* The "BACKLINKS" small-caps label is noticeably larger than the
    secondary-row headings (which stay at 0.78rem) because Backlinks
    is now a primary aftermatter section. */
-.meta-footer-backlinks > h3 {
+.meta-footer-backlinks > :is(h2, h3) {
     font-size: var(--step-0);
     letter-spacing: calc(0.09em * var(--tracking-scale));
     margin-bottom: 1rem;
@@ -478,7 +480,7 @@
    data/similar-links.json (produced by tools/embed.py).
    ============================================================ */
 
-.meta-footer-similar > h3 {
+.meta-footer-similar > :is(h2, h3) {
     font-size: var(--step-0);
     letter-spacing: calc(0.09em * var(--tracking-scale));
     margin-bottom: 1rem;

@@ -3,14 +3,14 @@ $partial("templates/partials/ornament.html")-$
 
     $if(further-reading-refs)$
     <div class="meta-footer-full" id="further-reading">
-        <h3>Further Reading</h3>
+        <h2>Further Reading</h2>
         $further-reading-refs$
     </div>
     $endif$
 
     $if(bibliography)$
     <div class="meta-footer-full" id="bibliography">
-        <h3>Bibliography</h3>
+        <h2>Bibliography</h2>
         $bibliography$
     </div>
     $endif$
@@ -18,14 +18,14 @@ $partial("templates/partials/ornament.html")-$
     $if(footer-deps)$$endif$
     $if(backlinks)$
     <section class="meta-footer-full meta-footer-backlinks" id="backlinks" aria-labelledby="backlinks-heading">
-        <h3 id="backlinks-heading">Backlinks</h3>
+        <h2 id="backlinks-heading">Backlinks</h2>
         $backlinks$
     </section>
     $endif$
 
     $if(similar-links)$
     <div class="meta-footer-full meta-footer-similar" id="similar-links">
-        <h3>Related</h3>
+        <h2>Related</h2>
         $similar-links$
     </div>
     $endif$
@@ -38,7 +38,7 @@ $partial("templates/partials/ornament.html")-$
 
         $if(page-map)$
         <div class="meta-footer-section meta-footer-map" id="on-the-map">
-            <h3 class="visually-hidden">On the map</h3>
+            <h2 class="visually-hidden">On the map</h2>
             $page-map$
             <p class="meta-footer-map-filed"><a class="meta-footer-map-label" href="/map/">Filed under</a> $page-map-filed$</p>
         </div>
@@ -46,7 +46,7 @@ $partial("templates/partials/ornament.html")-$
 
         $if(build)$$else$
         <div class="meta-footer-section" id="version-history">
-            <h3 class="visually-hidden">Version history</h3>
+            <h2 class="visually-hidden">Version history</h2>
             $if(version-history)$
             <ul class="version-history-list">
                 $for(version-history)$
@@ -65,7 +65,7 @@ $partial("templates/partials/ornament.html")-$
 
         $if(own-license)$
         <div class="meta-footer-section meta-footer-rights" id="rights">
-            <h3 class="visually-hidden">Rights</h3>
+            <h2 class="visually-hidden">Rights</h2>
             <p>$if(rights-holder)$$rights-holder$. $endif$$if(own-license-url)$<a href="$own-license-url$" rel="license">$own-license$</a>$else$$own-license$$endif$.$if(license-note)$ $license-note$$endif$</p>
         </div>
         $endif$

@@ -161,7 +161,8 @@ class TagPages(unittest.TestCase):
                       self.read("test/nested/index.html"))
         # The tags within, by name and number.
         within = re.search(r'<ul class="tag-within-list".*?</ul>', self.read("test/index.html"), re.S).group(0)
-        self.assertRegex(within, r'>Nested</a><span class="tag-within-count" aria-label="one essay">1</span>')
+        self.assertRegex(within, r'>Nested</a><span class="tag-within-count"><span aria-hidden="true">1</span>'
+                         r'<span class="visually-hidden">one essay</span></span>')
         # The sidecar's featured piece, under its heading, and its gallery.
         featured = re.search(r'<section class="tag-featured".*?</section>', notes, re.S).group(0)
         self.assertIn(">Featured<", featured)
@@ -222,8 +223,8 @@ class TagPages(unittest.TestCase):
         # The same tags in words, as links, beside the drawing; its label
         # the way to the whole map, the section's heading only for a
         # screen reader, as the history's is.
-        self.assertIn('<h3 class="visually-hidden">On the map</h3>', foot)
-        self.assertIn('<h3 class="visually-hidden">Version history</h3>', essay)
+        self.assertIn('<h2 class="visually-hidden">On the map</h2>', foot)
+        self.assertIn('<h2 class="visually-hidden">Version history</h2>', essay)
         self.assertRegex(foot, r'<a class="meta-footer-map-label" href="[./]*map/">Filed under</a> '
                                r'<a href="[./]*notes/">Notes</a> · <a href="[./]*test/nested/leaf/">Leaf</a>')
         self.assertNotIn("Hidden Draft Title", essay)

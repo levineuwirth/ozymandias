@@ -41,7 +41,7 @@
             </figure>
 
             $if(palette-swatches)$
-            <div class="photo-palette" aria-label="Color palette">
+            <div class="photo-palette" role="img" aria-label="Color palette">
                 $for(palette-swatches)$<span class="photo-swatch" style="background:$swatch$" title="$swatch$"></span>$endfor$
             </div>
             $endif$
