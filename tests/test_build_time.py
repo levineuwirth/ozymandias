@@ -155,12 +155,14 @@ class SignCases:
         # (audit 2026-12-08, D07).
         self.sign()
         (self.site / "index.html.sig.tmp").write_text("partial")
+        (self.site / "essays/a.html.sig.tmpycgzFU.part").write_text("")   # sq's own partial
         gone = self.write("essays/gone.html", "<p>gone</p>")
         self.sign()
         gone.unlink()
         self.assertTrue((self.site / "essays/gone.html.sig").exists())
         self.assertEqual(self.sign(), 0)
         self.assertFalse((self.site / "index.html.sig.tmp").exists())
+        self.assertFalse((self.site / "essays/a.html.sig.tmpycgzFU.part").exists())
         self.assertFalse((self.site / "essays/gone.html.sig").exists())
         self.assertTrue(self.verifies("index.html"))
 

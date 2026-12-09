@@ -55,7 +55,7 @@ sigs_tmp=""
 cleanup() {
     local f
     for f in "$preflight_sig" "$current_tmp" "$manifest_tmp" "$pages_tmp" "$sigs_tmp"; do
-        if [ -n "$f" ]; then rm -f -- "$f"; fi
+        if [ -n "$f" ]; then rm -f -- "$f" "$f"*.part; fi
     done
 }
 trap cleanup EXIT
@@ -63,9 +63,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # What an earlier run left: a temporary signature from one that was killed
-# before its trap could run, and a signature whose page is gone, which the
-# deploy would publish beside nothing.
-find "$SITE_DIR" -name '*.html.sig.tmp' -type f -delete
+# before its trap could run, with sq's own partial beside it (sq writes
+# <output>XXXXXX.part and renames it; one stopped mid-page left
+# index.html.sig.tmpycgzFU.part, which the gate refused on 2026-12-09), and
+# a signature whose page is gone, which the deploy would publish beside
+# nothing.
+find "$SITE_DIR" -name '*.html.sig.tmp*' -type f -delete
 while IFS= read -r -d '' sig; do
     if [ ! -e "${sig%.sig}" ]; then rm -f -- "$sig"; fi
 done < <(find "$SITE_DIR" -name '*.html.sig' -type f -print0)

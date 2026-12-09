@@ -333,6 +333,11 @@ build-locked: engine-committed
 # deploy re-signed and re-sent them; pages now stay byte-identical
 # until their content changes. See tools/stamp-build-time.py.
 	@$(MAKE) --no-print-directory stamp-build-time
+# A signing run stopped mid-page (killed, so its trap never ran) leaves a
+# temporary signature and sq's partial beside it, which the gate refuses
+# before signing could sweep them (2026-12-09): sweep them here. The build
+# holds the lock signing takes, so none is being written.
+	@find _site -name '*.html.sig.tmp*' -type f -delete
 	@$(call tool,compress-assets.sh) _site
 	@echo "build: stage 6, gate"
 # Reject the finished artifact before anything can sign or ship it:
