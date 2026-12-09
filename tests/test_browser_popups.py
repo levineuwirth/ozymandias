@@ -607,6 +607,29 @@ class LinkPopups(unittest.TestCase):
                 self.expect(banner).to_have_count(1)
                 self.assertEqual((net.hits["arxiv"], net.hits["arxiv-html"]), (1, 1))
 
+    def test_moving_on_takes_the_last_popup_away(self) -> None:
+        # Audit 2026-12-08, J04: from an open popup straight to a link with
+        # nothing to show, or one still loading, the old popup stayed up.
+        # To a link with a popup of its own, the new one replaces it.
+        visible = ".link-popup.is-visible"
+        for browser in BROWSERS:
+            for case, reply in (("nothing to show", answer({})),
+                                ("still loading", lambda route: None)):
+                with self.subTest(browser=browser, case=case):
+                    page, _ = self.fixture(browser, wikipedia=reply)
+                    self.shown(page, "github")
+                    page.hover("#wikipedia")
+                    page.wait_for_timeout(900)
+                    self.expect(page.locator(visible)).to_have_count(0)
+            with self.subTest(browser=browser, case="another popup"):
+                page, _ = self.fixture(browser)
+                self.shown(page, "doi")
+                self.shown(page, "github")
+                page.hover("#doi")   # cached: no blank between the two
+                for _ in range(6):
+                    self.expect(page.locator(visible)).to_have_count(1)
+                    page.wait_for_timeout(100)
+
     def test_escape_dismisses(self) -> None:
         # Audit A03 (WCAG 1.4.13): Escape hides the popup at once and keeps
         # it away until the pointer or focus comes to a target anew.

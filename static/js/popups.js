@@ -51,6 +51,7 @@
     var showTimer    = null;
     var hideTimer    = null;
     var activeTarget = null;
+    var shownFor     = null;    /* the link whose popup is on screen */
     var returning    = false;   /* focus going back to a link on Escape: not a new visit */
     var cache        = Object.create(null);   /* url → html; only successful results stored */
     var annotations  = null;                  /* null = not yet loaded */
@@ -271,9 +272,24 @@
         cancelHide();
         clearTimeout(showTimer);
         activeTarget = target;
+        /* Another link's popup goes, unless this one's arrives first and
+           replaces it: moving to a slow link, or to one with nothing to
+           show, left the old popup up beside the new link (audit
+           2026-12-08, J04). An answer at hand arrives after SHOW_DELAY,
+           so the wait is a little longer: from one popup to the next
+           there is no blank between. Nothing to show takes it at once. */
+        if (shownFor && shownFor !== target) {
+            hideTimer = setTimeout(function () {
+                if (shownFor !== activeTarget && !popup.contains(document.activeElement)) conceal();
+            }, SHOW_DELAY + 2 * HIDE_DELAY);
+        }
         showTimer = setTimeout(function () {
             provider(target).then(function (content) {
-                if (!content || activeTarget !== target) return;
+                if (activeTarget !== target) return;
+                if (!content) {
+                    if (shownFor !== target) conceal();
+                    return;
+                }
                 /* Providers may return either an HTML string or a DOM
                    Node — the latter is used by epistemicContent so the
                    popup receives cloned nodes instead of a re-parsed
@@ -297,6 +313,7 @@
                 popup.classList.add('is-visible');
                 popup.setAttribute('aria-hidden', 'false');
                 popup.inert = false;
+                shownFor = target;
                 /* Images with width/height attrs reserve their space
                    before load; one without them grows the popup after
                    positioning and can push it past the viewport edge.
@@ -339,10 +356,16 @@
     function hideNow() {
         clearTimeout(showTimer);
         clearTimeout(hideTimer);
+        conceal();
+        activeTarget = null;
+    }
+
+    /* Off screen, without forgetting the link a popup is still loading for. */
+    function conceal() {
         popup.classList.remove('is-visible');
         popup.setAttribute('aria-hidden', 'true');
         popup.inert = true;
-        activeTarget = null;
+        shownFor = null;
     }
 
     function cancelHide() { clearTimeout(hideTimer); }
