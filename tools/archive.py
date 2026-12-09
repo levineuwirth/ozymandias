@@ -47,6 +47,7 @@ binary — vendored at tools/bin/monolith, see tools/monolith-version.txt.
 
 from __future__ import annotations
 
+import codecs
 import datetime
 import hashlib
 import json
@@ -271,7 +272,8 @@ def detect_type(url: str, override) -> str | None:
 # ---------------------------------------------------------------------------
 
 def download(url: str, dest: Path, what: str = "",
-             cap_hint: str = " (commit deliberately with `git add -f`)") -> tuple[str, str]:
+             cap_hint: str = " (commit deliberately with `git add -f`)",
+             headers: dict[str, str] | None = None) -> tuple[str, str]:
     """Stream `url` into `dest` under the size cap, honouring an
     X-Robots-Tag: noarchive on the response. Returns the result and the URL
     the response came from (after redirects). The result is "ok"; "dead"
@@ -279,7 +281,8 @@ def download(url: str, dest: Path, what: str = "",
     connection, timeout, HTTP error status — the cases where a Wayback
     fallback is legitimate); or "skip" for a policy or local failure
     (noarchive, the cap, disk) that a fallback must not circumvent. Only
-    "ok" leaves a file. `what` and `cap_hint` complete the cap message."""
+    "ok" leaves a file. `what` and `cap_hint` complete the cap message.
+    `headers`, when given, is filled with the response's headers."""
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
@@ -290,6 +293,8 @@ def download(url: str, dest: Path, what: str = "",
                 err(f"{url}: response carries X-Robots-Tag: noarchive — skipped")
                 return "skip", url
             final = resp.geturl()
+            if headers is not None:
+                headers.update((k.lower(), v) for k, v in resp.headers.items())
             total = 0
             with dest.open("wb") as fh:
                 for chunk in iter(lambda: resp.read(1 << 16), b""):
@@ -401,6 +406,31 @@ def verify_monolith(mono: str) -> None:
     _monolith_verified.add(mono)
 
 
+CHARSET_DECLARATION = re.compile(r"""(<meta\b[^>]*?\bcharset\s*=\s*["']?)([A-Za-z0-9._:-]+)""", re.I)
+
+
+def to_utf8(path: Path, content_type: str | None) -> None:
+    """Rewrite a fetched page as UTF-8, declared so. Its own charset is the
+    HTTP header's, else its byte-order mark or <meta>, else a guess. Every
+    later step reads and writes UTF-8, and read a page in another charset
+    with errors="replace": a Latin-1 page's accented letters became U+FFFD
+    for good, before the snapshot was hashed (audit 2026-12-08, T03)."""
+    from bs4.dammit import UnicodeDammit
+    from email.message import Message
+    header = Message()
+    header["content-type"] = content_type or ""
+    charset = header.get_content_charset()
+    try:
+        known = [charset] if charset and codecs.lookup(charset) else []
+    except LookupError:
+        known = []
+    page = UnicodeDammit(path.read_bytes(), known_definite_encodings=known, is_html=True)
+    if page.unicode_markup is None:
+        return
+    text = CHARSET_DECLARATION.sub(lambda m: m.group(1) + "utf-8", page.unicode_markup)
+    path.write_text(text, encoding="utf-8")
+
+
 def body_noarchive(path: Path) -> bool:
     """True if the snapshot declares <meta name=robots ... noarchive> —
     the in-document equivalent of the X-Robots-Tag header."""
@@ -472,9 +502,11 @@ def fetch_html(url: str, dest: Path) -> str:
 
     source = dest.with_suffix(dest.suffix + ".source.part")
     tmp = dest.with_suffix(dest.suffix + ".part")
-    result, effective_url = download(url, source, "source HTML ", cap_hint="")
+    headers: dict[str, str] = {}
+    result, effective_url = download(url, source, "source HTML ", cap_hint="", headers=headers)
     if result != "ok":
         return result
+    to_utf8(source, headers.get("content-type"))
 
     if body_noarchive(source):
         source.unlink(missing_ok=True)

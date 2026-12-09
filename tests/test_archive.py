@@ -28,6 +28,42 @@ def days(n):
     return DAY + datetime.timedelta(days=n)
 
 
+class CharsetTests(unittest.TestCase):
+    """A page in another charset than UTF-8 is snapshotted as its letters,
+    not U+FFFD (audit 2026-12-08, T03)."""
+
+    def page(self, data: bytes, content_type: str | None) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "page.html"
+            path.write_bytes(data)
+            archive.to_utf8(path, content_type)
+            archive.inject_archive_metas(path)
+            return path.read_bytes().decode("utf-8")
+
+    def test_the_meta_declaration_is_read_and_rewritten(self):
+        out = self.page(b'<html><head><meta charset="iso-8859-1"></head><body>Caf\xe9 na\xefve \xa9</body></html>',
+                        "text/html")
+        self.assertIn("Café naïve ©", out)
+        self.assertIn('charset="utf-8"', out)
+        self.assertNotIn("iso-8859-1", out)
+
+    def test_the_http_header_outranks_the_page(self):
+        out = self.page(b'<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+                        b'</head><body>\xa3 \xe0 bient\xf4t</body></html>', "text/html; charset=ISO-8859-1")
+        self.assertIn("£ à bientôt", out)
+        self.assertIn("charset=utf-8", out)
+
+    def test_utf8_is_left_as_it_was(self):
+        out = self.page("<html><head><meta charset=utf-8></head><body>Ωμέγα ✓</body></html>".encode(),
+                        "text/html; charset=utf-8")
+        self.assertIn("Ωμέγα ✓", out)
+
+    def test_an_unknown_header_charset_is_ignored(self):
+        out = self.page(b'<html><head><meta charset="windows-1252"></head><body>\x93quoted\x94</body></html>',
+                        "text/html; charset=no-such-charset")
+        self.assertIn("\u201cquoted\u201d", out)
+
+
 class SlugTests(unittest.TestCase):
     def test_domain_label_and_path_tail(self):
         self.assertEqual(archive.derive_slug("https://www.example.com/papers/Foo_Bar.pdf"),
