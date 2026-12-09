@@ -1502,6 +1502,7 @@ rules = do
     --
     -- Deliberately excluded, and why:
     --   * drafts                — unpublished (they are also dev-only)
+    --   * /404.html             — created, not matched: no page to find
     --   * /source/              — raw source copies, not readable pages
     --   * /archive/             — wrappers already carry `noindex`
     --   * feeds, search, JSON   — not HTML documents a reader lands on
@@ -1540,17 +1541,21 @@ rules = do
             -- site.yaml's standalone pages; a page compiled from now.yaml
             -- takes its date from there.
             current <- loadConfig
-            let standaloneIds = map (fromFilePath . standaloneSource) (siteStandalone current)
+            -- Every authored page outside the sections: content/*.md, the
+            -- standalone pages wherever they are, and the page collections
+            -- one directory down, and the licenses page when the site has
+            -- one. The list was a site's own pages by name, one of them
+            -- deleted, and missed the rest (audit 2026-12-08, H07). Pages
+            -- with no route (library.md's introduction) and noindex pages
+            -- (search) are left out by 'sitemapEntry'.
+            authoredIds <- getMatches (P.standalonePagesPattern current .&&. hasNoVersion)
+            licenses    <- getMatches ("THIRD-PARTY.md" .&&. hasNoVersion)
+            let standaloneIds = authoredIds ++ licenses
                 nowIds = [ fromFilePath (standaloneSource page)
                          | page <- siteStandalone current, standaloneContext page == NowPage ]
                 otherIds = map fromFilePath $
-                    -- Other authored top-level pages.
-                    [ "content/work.md"
-                    , "content/links.md"
-                    , "content/gpg.md"
-                    , "content/commonplace.md"
                     -- Section landings.
-                    , "content/photography/index.md"
+                    [ "content/photography/index.md"
                     , "content/music/index.md"
                     ]
                     -- Generated landings and indexes: the sections' the
