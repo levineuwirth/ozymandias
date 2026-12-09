@@ -140,6 +140,24 @@ class Ledger(Case):
         self.go_live("ccc", 200)
         self.assertEqual(self.state()["replaced"], {"bbb": day(200)})
 
+    def test_versions_that_expire_together_go_two_at_a_deploy(self):
+        # Four versions replaced on one day were a thousand files at once,
+        # past the deploy's limit on deletions (audit 2026-12-08, O04).
+        for version in ("aaa", "bbb", "ccc", "ddd", "eee"):
+            self.go_live(version, 0)
+        self.assertEqual(sorted(self.state()["replaced"]), ["aaa", "bbb", "ccc", "ddd"])
+        self.build("fff")
+        # The oldest two go; the other two are kept for the next deploy.
+        self.assertEqual([p for p in self.retained(91) if p.startswith("assets/")],
+                         ["assets/ccc", "assets/ddd", "assets/eee"])
+        self.go_live("fff", 91)
+        self.assertEqual(sorted(self.state()["replaced"]), ["ccc", "ddd", "eee"])
+        self.build("abc")
+        self.assertEqual([p for p in self.retained(92) if p.startswith("assets/")],
+                         ["assets/eee", "assets/fff"])
+        self.go_live("abc", 92)
+        self.assertEqual(sorted(self.state()["replaced"]), ["eee", "fff"])
+
     def test_retained_sees_the_live_version_before_it_is_recorded_as_replaced(self):
         self.go_live("aaa", 0)
         self.build("bbb")

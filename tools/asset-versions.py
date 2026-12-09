@@ -16,7 +16,11 @@ earlier versions on the server, which rsync --delete would remove.
 
 data/deployed-assets.json holds the version live on the server, the versions
 attempted since, and the day each earlier one was replaced. An earlier version
-is kept for KEEP_DAYS from that day, however long it was live. The paths assets
+is kept for KEEP_DAYS from that day, however long it was live, and then goes at
+a deploy, at most EXPIRE_PER_DEPLOY of them at once, the oldest first: four
+versions replaced on one day are a thousand files, which the deploy's limit on
+deletions (DEPLOY_MAX_DELETE, tools/deploy-guard.sh) refuses, all at once
+(audit 2026-12-08, O04). The rest wait for the next deploy. The paths assets
 lived at before they were versioned (LEGACY), which tabs open across the first
 such deploy still load from, are kept the same way from that deploy.
 
@@ -44,6 +48,7 @@ import sys
 from pathlib import Path
 
 KEEP_DAYS = 90
+EXPIRE_PER_DEPLOY = 2
 LEGACY = ("js", "css")
 LEDGER = Path("data/deployed-assets.json")
 META = re.compile(r'<meta name="ozy:assets" content="/assets/([0-9a-f]+)">')
@@ -83,11 +88,23 @@ def fresh(day: str, today: dt.date) -> bool:
     return (today - dt.date.fromisoformat(day)).days <= KEEP_DAYS
 
 
+def expired(state: dict, today: dt.date) -> tuple[list[str], list[str]]:
+    """The replaced versions past KEEP_DAYS: those this deploy removes, the
+    oldest EXPIRE_PER_DEPLOY, and those it keeps for a later one. One live or
+    attempted again is not among them: it stays, and its clock starts anew."""
+    current = {state["live"], *state["attempted"]}
+    old = sorted((day, version) for version, day in state["replaced"].items()
+                 if not fresh(day, today) and version not in current)
+    versions = [version for _, version in old]
+    return versions[:EXPIRE_PER_DEPLOY], versions[EXPIRE_PER_DEPLOY:]
+
+
 def retained(ledger: Path, today: dt.date, building: str) -> list[str]:
     """Paths on the server to keep beyond the version `building`. Until a deploy
     has finished, the legacy paths are still in use."""
     state = load(ledger)
     versions = {version for version, day in state["replaced"].items() if fresh(day, today)}
+    versions.update(expired(state, today)[1])
     versions.update(state["attempted"])
     if state["live"]:
         versions.add(state["live"])
@@ -113,9 +130,10 @@ def deployed(ledger: Path, site: Path, today: dt.date) -> None:
     state = load(ledger)
     now = current(site)
     day = today.isoformat()
+    gone = set(expired(state, today)[0])
     for version in {state["live"], *state["attempted"]} - {now, None}:
         state["replaced"][version] = day
-    state["replaced"] = {v: d for v, d in state["replaced"].items() if v != now and fresh(d, today)}
+    state["replaced"] = {v: d for v, d in state["replaced"].items() if v != now and v not in gone}
     state["attempted"] = []
     state["live"] = now
     state["legacy"] = state["legacy"] or day
