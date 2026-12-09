@@ -108,6 +108,10 @@ class ExtractTests(unittest.TestCase):
             "search/index.html": page(f"<p>{PROSE}</p>"),
             "source/README.md.html": page(f"<p>{PROSE}</p>"),
             "drafts/x.html": page(f"<p>{PROSE}</p>"),
+            # Vendored pages and archived copies of others' (T06).
+            "pdfjs/web/viewer.html": page(f"<p>{PROSE}</p>"),
+            "pagefind/x.html": page(f"<p>{PROSE}</p>"),
+            "archive/some-page/snapshot.html": page(f"<p>{PROSE}</p>"),
             "portal.html": page(f"<p>{PROSE}</p>", portal=True),
             "nobody.html": f"<html><body><p>{PROSE}</p></body></html>",
             "thin.html": page("<p>Hardly anything.</p>"),
@@ -115,6 +119,10 @@ class ExtractTests(unittest.TestCase):
         for rel, html in cases.items():
             with self.subTest(rel=rel):
                 self.assertEqual(embed.extract_document(self.write(rel, html)), (None, []))
+
+    def test_an_archive_entry_s_own_page_stays_in(self):
+        page_, _ = embed.extract_document(self.write("archive/some-page/index.html", page(f"<p>{PROSE}</p>")))
+        self.assertIsNotNone(page_)
 
 
 @unittest.skipIf(embed is None, "embed.py's dependencies are not installed")

@@ -128,7 +128,13 @@ EXCLUDE_URLS = {"/search/", "/build/", "/404.html", "/feed.xml",
 # it before embedding, but a watch session running in parallel with a
 # direct embed.py invocation can still race drafts into _site — draft
 # text must never reach the public search index or Related sections.
-EXCLUDE_PREFIXES = ("/source/", "/drafts/")
+#
+# /pdfjs/ (the PDF viewer's own pages) and /pagefind/ are vendored, and a
+# file under /archive/<slug>/ besides the slug's own page is a snapshot of
+# someone else's page: one with a #markdownBody was indexed as this site's
+# prose (audit 2026-12-08, T06).
+EXCLUDE_PREFIXES = ("/source/", "/drafts/", "/pdfjs/", "/pagefind/")
+ARCHIVE_COPY = re.compile(r"^/archive/[^/]+/.+")
 
 # Pages whose <body data-portal> are portal/landing pages — they aggregate
 # excerpts from many entries and would otherwise dominate every page's
@@ -272,7 +278,7 @@ def _title(soup: BeautifulSoup, url: str) -> str:
 # ---------------------------------------------------------------------------
 
 def _excluded(url: str) -> bool:
-    return url in EXCLUDE_URLS or url.startswith(EXCLUDE_PREFIXES)
+    return url in EXCLUDE_URLS or url.startswith(EXCLUDE_PREFIXES) or bool(ARCHIVE_COPY.match(url))
 
 
 def extract_document(html_path: Path) -> tuple[dict | None, list[dict]]:
