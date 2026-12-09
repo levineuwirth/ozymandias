@@ -149,6 +149,21 @@ class SignCases:
         self.assertEqual(self.sign(), 1)
         self.assertTrue(self.verifies("index.html"))
 
+    def test_what_an_interrupted_run_left_is_swept(self):
+        # A run killed mid-page left its temporary signature, and a page
+        # deleted since left its signature, both published by the deploy
+        # (audit 2026-12-08, D07).
+        self.sign()
+        (self.site / "index.html.sig.tmp").write_text("partial")
+        gone = self.write("essays/gone.html", "<p>gone</p>")
+        self.sign()
+        gone.unlink()
+        self.assertTrue((self.site / "essays/gone.html.sig").exists())
+        self.assertEqual(self.sign(), 0)
+        self.assertFalse((self.site / "index.html.sig.tmp").exists())
+        self.assertFalse((self.site / "essays/gone.html.sig").exists())
+        self.assertTrue(self.verifies("index.html"))
+
     @unittest.skipIf(os.geteuid() == 0, "root reads an unreadable file")
     def test_a_page_that_cannot_be_hashed_stops_signing(self):
         # A failed hash used to vanish inside a process substitution: the
@@ -313,6 +328,15 @@ class SqSignTests(SignCases, unittest.TestCase):
         self.assertIn("does not unlock", done.stderr)
         self.assertFalse(self.cache().exists())
         self.assertEqual(list(self.cache().parent.iterdir()), [])
+
+    def test_a_passphrase_s_outer_blanks_are_kept(self):
+        # read without IFS= stripped them, and the passphrase was refused
+        # (audit 2026-12-08, D07).
+        self.home, self.key = self.make_key("sq-spaced", passphrase="  spaced out  ")
+        done = self.preset("  spaced out  ")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.cache().read_text(), "  spaced out  ")
+        self.assertEqual(self.sign(), 3)
 
     def test_a_stale_passphrase_is_refused_and_removed(self):
         self.use_locked_key()

@@ -42,6 +42,34 @@ if [ ! -d "$SITE_DIR" ]; then
     exit 1
 fi
 
+# This run's temporary files, removed however it ends: the pre-flight's
+# signature, the signature being written, and the manifest's (below). A run
+# stopped mid-page left index.html.sig.tmp in the site, and every later run
+# kept it (audit 2026-12-08, D07). A signal ends the run through exit, so
+# that the EXIT trap runs for it too.
+preflight_sig=""
+current_tmp=""
+manifest_tmp=""
+pages_tmp=""
+sigs_tmp=""
+cleanup() {
+    local f
+    for f in "$preflight_sig" "$current_tmp" "$manifest_tmp" "$pages_tmp" "$sigs_tmp"; do
+        if [ -n "$f" ]; then rm -f -- "$f"; fi
+    done
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# What an earlier run left: a temporary signature from one that was killed
+# before its trap could run, and a signature whose page is gone, which the
+# deploy would publish beside nothing.
+find "$SITE_DIR" -name '*.html.sig.tmp' -type f -delete
+while IFS= read -r -d '' sig; do
+    if [ ! -e "${sig%.sig}" ]; then rm -f -- "$sig"; fi
+done < <(find "$SITE_DIR" -name '*.html.sig' -type f -print0)
+
 # sq: the passphrase the preset cached, if it is still fresh. Found once, so
 # every page is signed the same way.
 if [ "$SIGNING_TOOL" = sq ]; then
@@ -55,7 +83,6 @@ fi
 echo "sign-site: pre-flight check ($SIGNING_TOOL)..." >&2
 preflight_sig="$(mktemp)"
 if ! sign_detached /dev/null "$preflight_sig" >/dev/null 2>&1; then
-    rm -f "$preflight_sig"
     echo "" >&2
     echo "ERROR: $SIGNING_TOOL signing pre-flight failed." >&2
     echo "  The signing key is missing, or its passphrase is not cached." >&2
@@ -64,6 +91,7 @@ if ! sign_detached /dev/null "$preflight_sig" >/dev/null 2>&1; then
     exit 1
 fi
 rm -f "$preflight_sig"
+preflight_sig=""
 echo "sign-site: pre-flight OK — signing $SITE_DIR..." >&2
 
 # Sign sequentially: through a single gpg-agent, parallel signing causes
@@ -75,12 +103,15 @@ sign_one() {
     local html="$1"
     local sig="${html}.sig"
     local tmp="${sig}.tmp"
+    current_tmp="$tmp"
     if ! sign_detached "$html" "$tmp"; then
         rm -f "$tmp"
+        current_tmp=""
         echo "sign-site: FAILED to sign $html" >&2
         return 1
     fi
     mv -f "$tmp" "$sig"
+    current_tmp=""
 }
 
 # The hashes recorded when the current signatures were made, if they were
@@ -102,7 +133,6 @@ mkdir -p "$(dirname "$SIGN_MANIFEST")"
 manifest_tmp="$SIGN_MANIFEST.tmp.$$"
 pages_tmp="$SIGN_MANIFEST.pages.$$"
 sigs_tmp="$SIGN_MANIFEST.sigs.$$"
-trap 'rm -f "$manifest_tmp" "$pages_tmp" "$sigs_tmp"' EXIT
 printf '%s\n' "$header" > "$manifest_tmp"
 
 # Every page and every existing .sig hashed up front, each into a file, so a

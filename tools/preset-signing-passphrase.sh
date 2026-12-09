@@ -28,11 +28,21 @@ if [ -z "$SIGNING_KEY" ]; then
     exit 1
 fi
 
+# IFS= keeps the passphrase's leading and trailing blanks, which read strips
+# by default: a passphrase with them was refused by sq, and gpg cached the
+# stripped one without a word (audit 2026-12-08, D07).
 read_passphrase() {
     echo -n "Signing key passphrase: "
-    read -rs PASSPHRASE
+    IFS= read -rs PASSPHRASE
     echo
 }
+
+# The test signature's output, removed however the script ends.
+check=""
+tmp=""
+trap 'rm -f -- ${tmp:+"$tmp"} ${check:+"$check"}' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "$SIGNING_TOOL" = sq ]; then
     if ! CACHE="$(signing_cache_file)"; then
@@ -49,7 +59,6 @@ if [ "$SIGNING_TOOL" = sq ]; then
     umask 077
     mkdir -p "$(dirname "$CACHE")"
     tmp="$CACHE.tmp.$$"
-    trap 'rm -f "$tmp"' EXIT
     # printf, not `echo -n`: a passphrase starting with -e/-n/-E would be
     # eaten as an echo option. No newline: sq reads the file as the password.
     printf '%s' "$PASSPHRASE" > "$tmp"
@@ -95,6 +104,16 @@ read_passphrase
 # printf, not `echo -n`: a passphrase starting with -e/-n/-E would be
 # eaten as an echo option.
 printf '%s' "$PASSPHRASE" | GNUPGHOME="$GNUPGHOME" "$GPG_PRESET" --homedir "$GNUPGHOME" --preset "$KEYGRIP"
+unset PASSPHRASE
 
-echo "Passphrase cached for keygrip $KEYGRIP (24 h TTL)."
-echo "Test: GNUPGHOME=$GNUPGHOME gpg --homedir $GNUPGHOME --batch --detach-sign --armor --output /dev/null /dev/null"
+# The agent takes any string: a test signature, as sign-site.sh's pre-flight
+# makes, says whether it unlocks the key, and a wrong one is not left cached
+# (D07).
+check="$(mktemp)"
+if ! sign_detached /dev/null "$check" >/dev/null 2>&1; then
+    GNUPGHOME="$GNUPGHOME" "$GPG_PRESET" --homedir "$GNUPGHOME" --forget "$KEYGRIP" || true
+    echo "Error: that passphrase does not unlock $FINGERPRINT in $GNUPGHOME; nothing cached" >&2
+    exit 1
+fi
+
+echo "Passphrase cached for keygrip $KEYGRIP (24 h TTL); a test signature succeeded."
