@@ -1110,6 +1110,26 @@ class FixtureBuilds(unittest.TestCase):
             with self.subTest(page=page):
                 self.assertEqual(preload.findall(switch_checks.text(site, page)), ["a.woff2"])
 
+    def test_a_post_s_footer_stands_after_its_main_where_search_skips_it(self):
+        # Its backlinks, Related list and epistemic record stood inside
+        # <main data-pagefind-body>, so the search index took another
+        # page's quoted words as the post's (audit 2026-12-08, batch 3
+        # review). An essay's footer is outside it, and so is this. The
+        # record stands in for the three: backlinks come from make build's
+        # first pass, which these builds do not run.
+        post = ("---\ntitle: Weighed\ndate: 2026-03-21\ntags: [notes]\nstatus: Working\n---\n\n"
+                "A post with an epistemic profile.\n")
+        site = self.rebuilt("post-footer", lambda config: config, {"content/blog/weighed.md": post})
+        html = switch_checks.text(site, "blog/weighed.html")
+        main_end = html.index("</main>")
+        footer = html.index('<section class="page-meta-footer"')
+        self.assertGreater(footer, main_end)
+        self.assertGreater(html.index('id="epistemic"'), footer)
+        self.assertIn('data-pagefind-ignore="all"', html[footer:html.index(">", footer)])
+        # A section, not a <footer>: outside <main> that would be a second
+        # contentinfo landmark beside the site's.
+        self.assertNotIn('<footer class="page-meta-footer"', html)
+
     def test_its_override_stands_in_for_the_engine_s(self):
         essay = (self.sites["minimal"] / "_site/essays/long/index.html").read_text(encoding="utf-8")
         self.assertIn("fixture-ornament", essay)
