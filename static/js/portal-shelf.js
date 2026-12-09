@@ -90,13 +90,18 @@
                never another portal's cover under this one's caption. */
             light(null);
             var img = load(src);
+            /* A score is inverted in a dark theme, as everywhere (M07):
+               set with the src, so it never shows white for a frame. */
+            var score = spine.hasAttribute('data-cover-score');
             if (img.complete && img.naturalWidth > 0) {
+                cover.classList.toggle('portal-shelf-cover--score', score);
                 cover.src = src;
                 showCover(true);
             } else {
                 showCover(false);
                 img.addEventListener('load', function () {
                     if (shown !== spine) return;
+                    cover.classList.toggle('portal-shelf-cover--score', score);
                     cover.src = src;
                     showCover(true);
                 }, { once: true });

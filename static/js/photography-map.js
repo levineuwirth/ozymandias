@@ -103,7 +103,7 @@
             return p.thumb
                 ? '<img class="photography-map-strip-img" src="'
                   + escapeHtml(p.thumb) + '" alt="" loading="lazy"'
-                  + ' decoding="async" width="46" height="46" sizes="46px">'
+                  + ' decoding="async" width="46" height="46">'
                 : '';
         }).join('');
 
@@ -133,7 +133,7 @@
         var thumb = pin.thumb
             ? '<img class="photography-map-tooltip-img" src="' + escapeHtml(pin.thumb)
               + '" alt="" loading="lazy" decoding="async"'
-              + ' width="280" height="160" sizes="280px">'
+              + ' width="280" height="160">'
             : '';
         var date = pin.captured
             ? '<div class="photography-map-tooltip-date">' + escapeHtml(pin.captured) + '</div>'

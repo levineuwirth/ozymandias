@@ -38,7 +38,7 @@ import Control.Applicative ((<|>))
 import Control.Monad (forM, forM_, unless, when)
 import Data.Char  (isSpace, toLower, toUpper)
 import qualified Data.Function as F
-import Data.List  (groupBy, intercalate, isPrefixOf, isSuffixOf, nub, sort, sortBy)
+import Data.List  (groupBy, intercalate, isInfixOf, isPrefixOf, isSuffixOf, nub, sort, sortBy)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust, listToMaybe, mapMaybe)
 import Data.Ord   (Down (..), comparing)
@@ -827,6 +827,11 @@ portalShelfContext tags = do
                                                 n -> return (show n))
             <> field "shelf-caption" (return . escapeHtml . spineCaption . itemBody)
             <> field "shelf-cover"   (maybe (noResult "no cover") (return . escapeHtml) . spineCover . itemBody)
+            -- A score's page is black on white, and the catalog and a
+            -- composition's page invert it in a dark theme; on the shelf it
+            -- showed white (audit 2026-12-08, M07). A score thumbnail is
+            -- one of a work's scores/ ("music-import").
+            <> boolField "shelf-cover-score" (maybe False ("/scores/" `isInfixOf`) . spineCover . itemBody)
         facetCtx = listFieldWith "shelf-portals" spineCtx (mapM makeItem . itemBody)
         facets   = groupBy ((==) `F.on` (portalFacet . spinePortal)) spines
     return $ listField "shelf-facets" facetCtx (mapM makeItem facets) <> mapCtx

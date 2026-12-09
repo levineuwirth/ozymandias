@@ -129,6 +129,27 @@
         };
     };
 
+    /* A photograph at full size, as a lightbox or a slideshow shows it:
+       the widest WebP its <picture> offers, else the image's own src. The
+       src is the JPEG, a fifth larger for the same pixels, and both views
+       opened it (audit 2026-12-08, MO1). Absolute, as img.src is. */
+    ozyUtils.fullImage = function (img) {
+        var picture = img && img.parentElement;
+        var source = picture && picture.tagName === 'PICTURE'
+            && picture.querySelector('source[type="image/webp"][srcset]');
+        if (!source) return img ? img.src : '';
+        var best = null, bestWidth = -1, m;
+        /* A candidate is a URL and its descriptor: a width (480w) or a
+           density (2x); a srcset uses one kind, and the largest wins. */
+        var re = /\s*(\S+?)(?:\s+(?:(\d+)w|([\d.]+)x))?\s*(?:,|$)/g;
+        var set = source.getAttribute('srcset');
+        while ((m = re.exec(set)) && m[0] !== '') {
+            var width = m[2] ? +m[2] : m[3] ? +m[3] : 0;
+            if (width > bestWidth) { best = m[1]; bestWidth = width; }
+        }
+        return best ? new URL(best, document.baseURI).href : img.src;
+    };
+
     /* Calendar days as integers (days since 1970-01-01), for "how long
        ago" phrases.
 

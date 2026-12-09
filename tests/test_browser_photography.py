@@ -385,7 +385,12 @@ class Photography(unittest.TestCase):
                 self.expect(page.locator(f"{overlay}.is-open")).to_be_visible()
                 self.expect(page.locator(overlay)).to_have_class(re.compile(r"\bdarkroom\b"))
                 big = page.locator(".lightbox-img")
-                self.assertEqual(big.get_attribute("src"), trigger.evaluate("i => i.src"))
+                # The full-size WebP its <picture> offers, not the JPEG (MO1),
+                # and it loads.
+                self.assertEqual(big.get_attribute("src"),
+                                 trigger.evaluate("i => i.src.replace(/\\.jpe?g$/i, '.webp')"))
+                self.assertTrue(big.get_attribute("src").endswith(".webp"))
+                page.wait_for_function("() => document.querySelector('.lightbox-img').naturalWidth > 0")
                 self.assertEqual(big.get_attribute("alt"), trigger.get_attribute("alt"))
                 self.expect(page.locator(".lightbox-close")).to_be_focused()
                 # The darkroom's info panel: its button, and the I key.

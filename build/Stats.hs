@@ -12,10 +12,10 @@
 module Stats (statsRules) where
 
 import Control.Exception          (IOException, catch)
-import Control.Monad              (forM, when)
+import Control.Monad              (filterM, forM, when)
 import Data.Char                  (isDigit)
 import Data.List                  (find, intercalate, isPrefixOf, isSuffixOf,
-                                   sort, sortBy)
+                                   nub, sort, sortBy)
 import qualified Data.Map.Strict  as Map
 import Data.Maybe                 (catMaybes, fromMaybe, isJust, listToMaybe,
                                    mapMaybe)
@@ -28,7 +28,7 @@ import Data.Time.Calendar         (toGregorian, dayOfWeek)
 import System.Directory           (doesDirectoryExist, getFileSize, listDirectory,
                                    pathIsSymbolicLink)
 import System.Exit                (ExitCode (..))
-import System.FilePath            (takeExtension, (</>))
+import System.FilePath            (takeDirectory, takeExtension, takeFileName, (</>))
 import System.IO                  (readFile')
 import System.Process             (readProcessWithExitCode)
 import Text.Read                  (readMaybe)
@@ -740,12 +740,17 @@ getOutputStats = do
 -- IO: lines of code
 -- ---------------------------------------------------------------------------
 
--- | Files and lines directly in a directory, the site's and the engine's
---   together, each name counted once ("EngineFiles").
+-- | Files and lines in a directory and every directory under it, the
+--   site's and the engine's together, each name counted once
+--   ("EngineFiles"). Only the top level was read, and /build/ missed
+--   build/Filters/, the season and popup scripts, and seasons/ CSS
+--   (audit 2026-12-08, H10).
 countLinesDir :: FilePath -> String -> (FilePath -> Bool) -> IO (Int, Int)
 countLinesDir dir ext skipPred = do
     entries <- filesIn dir
-    let files = filter (\e -> takeExtension e == ext && not (skipPred e)) entries
+    subdirs <- filterM doesDirectoryExist entries
+    let files = filter (\e -> takeExtension e == ext && not (skipPred e))
+                       (filter (`notElem` subdirs) entries)
     -- Use strict text IO so the file handle is released as soon as the
     -- contents are read; the prior 'readFile' chained lazy IO under
     -- 'forM', leaving every handle open until the loop forced 'lines'.
@@ -753,16 +758,19 @@ countLinesDir dir ext skipPred = do
         content <- TIO.readFile e
                      `catch` (\(_ :: IOException) -> return T.empty)
         return (length (T.lines content))
-    return (length files, ls)
+    -- A subdirectory by its name under @dir@, which 'filesIn' reads in
+    -- the site and the engine both; a name the two share once.
+    below <- forM (nub (map takeFileName subdirs)) $ \n ->
+        countLinesDir (dir </> n) ext skipPred
+    return (length files + sum (map fst below), ls + sum (map snd below))
 
 getLocStats :: IO (Int, Int, Int, Int, Int, Int)
 -- (hsFiles, hsLines, cssFiles, cssLines, jsFiles, jsLines)
 getLocStats = do
     (hf, hl)  <- countLinesDir "build"      ".hs"  (const False)
     (cf, cl)  <- countLinesDir "static/css" ".css" (const False)
-    (mf, ml)  <- countLinesDir "static/css/modules" ".css" (const False)
     (jf, jl)  <- countLinesDir "static/js"  ".js"  (".min.js" `isSuffixOf`)
-    return (hf, hl, cf + mf, cl + ml, jf, jl)
+    return (hf, hl, cf, cl, jf, jl)
 
 -- ---------------------------------------------------------------------------
 -- IO: git stats
@@ -954,7 +962,12 @@ renderMarks figures rows =
 
 renderOutput :: Map.Map String (Int, Integer) -> Int -> Integer -> H.Html
 renderOutput grouped totalFiles totalSize =
-    section "output" "Output" $
+    section "output" "Output" $ do
+    -- Counted while the site compiles, before the steps after it prune,
+    -- version, index, compress and sign the directory: what was written,
+    -- not what is served (audit 2026-12-08, O06).
+    H.p (H.em "Counted mid-build, before old files are pruned and the search index, \
+              \compressed copies and signatures are added: the published directory differs.")
     table
         ["Type", "Files", "Size"]
         (map row (sortBy (comparing (Down . snd . snd)) (Map.toList grouped)))
@@ -1043,13 +1056,20 @@ loadCorpus = do
     -- 'allPhotoEntries' minus the series landings: a landing is a cover
     -- for a roll, not a frame in it, and counting both would inflate every
     -- figure by one per series. Patterns.hs owns the enumeration; this
-    -- only narrows it.
+    -- only narrows it. A landing is an index.md with a published frame
+    -- beside it, as 'Photography.photographyRules' has it: a single
+    -- photograph in a directory of its own is a frame, and every
+    -- index.md was dropped (audit 2026-12-08, H12).
     cfg <- loadConfig
-    frames <- if switchOn cfg "photography"
-        then loadAll (P.allPhotoEntries
-                  .&&. complement "content/photography/*/index.md"
-                  .&&. hasNoVersion) :: Compiler [Item String]
+    entries <- if switchOn cfg "photography"
+        then loadAll (P.allPhotoEntries .&&. hasNoVersion) :: Compiler [Item String]
         else pure []
+    let paths      = map (toFilePath . itemIdentifier) entries
+        isIndex fp = takeFileName fp == "index.md"
+        series     = [takeDirectory fp | fp <- paths, not (isIndex fp)
+                                       , takeDirectory (takeDirectory fp) == "content/photography"]
+        landing fp = isIndex fp && takeDirectory fp `elem` series
+        frames     = [i | i <- entries, not (landing (toFilePath (itemIdentifier i)))]
     photos <- map toPhotoInfo <$> mapM (getMetadata . itemIdentifier) frames
     return (Corpus kinds photos)
   where

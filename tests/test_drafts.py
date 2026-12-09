@@ -67,6 +67,35 @@ class UnpublishedTests(unittest.TestCase):
             "file content/photography/harbor.md",
             "stem content/photography/IMG_0042.", "stem content/photography/harbor."])
 
+    def test_a_standalone_directory_page_withholds_its_scores(self):
+        # Its scores/ is published beside it, by its own rule (H11).
+        self.write("content/me/index.md", DRAFT)
+        self.write("content/me/scores/motif.svg")
+        self.assertEqual(self.unpublished(), ["dir content/me/scores", "file content/me/index.md"])
+
+    def test_a_flat_photographs_stem_takes_no_page(self):
+        # A draft whose photo: shares a published photograph's name took
+        # its page with its images (H11): the stem is images' only.
+        self.write("content/photography/draft.md",
+                   "---\ntitle: Draft\ndate: 2026-01-01\nphoto: harbor.jpg\ndraft: true\n---\n")
+        self.write("content/photography/harbor.md", "---\ntitle: Harbor\ndate: 2026-01-02\nphoto: other.jpg\n---\n")
+        for name in ("harbor.jpg", "other.jpg"):
+            self.write(f"content/photography/{name}")
+        (self.root / "data").mkdir()
+        write_photo_site_config(self.root)
+        done = subprocess.run([str(self.binary), "list-routes"], cwd=self.root, env=script_env(),
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        sources = {line.split("\t")[1] for line in done.stdout.splitlines()}
+        self.assertIn("content/photography/harbor.md", sources)
+        self.assertNotIn("content/photography/harbor.jpg", sources)
+        self.assertNotIn("content/photography/draft.md", sources)
+        at = self.root.resolve() / "content/photography"
+        withheld = load_tool("unpublished.py").withheld
+        boundary = {"file": [], "dir": [], "stem": [f"{at}/harbor."]}
+        self.assertTrue(withheld(at / "harbor.jpg", boundary))
+        self.assertFalse(withheld(at / "harbor.md", boundary))
+
     def test_a_flat_photograph_withholds_nothing_in_another_directory(self):
         # A draft's stem is a file name's beginning, in the draft's own
         # directory. A series beside it whose directory begins the same way

@@ -75,8 +75,8 @@ import           System.FilePath      (dropExtension, makeRelative, normalise,
 import           System.IO.Unsafe     (unsafePerformIO)
 import           Hakyll.Core.Provider.Metadata (parsePage)
 import           Utils                (parseBool)
-import           Hakyll               (Pattern, Rules, fromFilePath, fromGlob, fromList,
-                                       toFilePath, (.||.))
+import           Hakyll               (Pattern, Rules, complement, fromFilePath, fromGlob, fromList,
+                                       toFilePath, (.&&.), (.||.))
 import           Hakyll.Core.Rules.Internal (RuleSet (..), Rules (..))
 import           Utils                (isDevBuild)
 import           BlogImages           (imageInputs, isImage, isMonogram, referencedFiles)
@@ -99,6 +99,10 @@ scanUnpublished root = do
     flagged <- catMaybes <$> forM mds (\fp -> fmap (fp,) <$> draftFlag fp)
     let files = [fp | (fp, _) <- flagged]
         dirs  = [takeDirectory fp | (fp, _) <- flagged, isDirectoryEntry fp]
+                -- A standalone page in a directory of its own (site.yaml's
+                -- standalone, @scores: true@) publishes its scores/ beside
+                -- it, which its draft left published (audit 2026-12-08, H11).
+             ++ [takeDirectory fp </> "scores" | (fp, _) <- flagged, isStandaloneDirectory fp]
         stems = concat [flatPhotoStems fp photo | (fp, photo) <- flagged, isFlatPhoto fp]
     let withheld = Set.fromList (map norm files)
     images <- unshownBlogImages root [fp | fp <- mds, isBlogPage fp, norm fp `Set.notMember` withheld]
@@ -113,6 +117,9 @@ scanUnpublished root = do
     isDirectoryEntry fp = case splitDirectories (makeRelative root fp) of
         [section, _, "index.md"] -> section `elem` ["essays", "music", "photography"]
         _                                   -> False
+    isStandaloneDirectory fp = case splitDirectories (makeRelative root fp) of
+        [_, "index.md"] -> True
+        _               -> False
     isFlatPhoto fp = case splitDirectories (makeRelative root fp) of
         ["photography", name] -> name /= "index.md"
         _                                -> False
@@ -159,7 +166,7 @@ unpublishedPattern :: Unpublished -> Pattern
 unpublishedPattern up =
     foldr (.||.) (fromList (map fromFilePath (Set.toList (upFiles up))))
         (  [fromGlob (d ++ "/**") | d <- upDirs up]
-        ++ [fromGlob (s ++ "*")   | s <- upStems up] )
+        ++ [fromGlob (s ++ "*") .&&. complement (fromGlob (s ++ "md")) | s <- upStems up] )
 
 -- | Drop every compiler and resource for a withheld file from the rules'
 -- output. Uses Hakyll's exposed 'Hakyll.Core.Rules.Internal'; a Hakyll
@@ -187,7 +194,12 @@ isUnpublished up path =
     -- directory: @photography\/harbor.@ is @harbor.jpg@'s and is not
     -- @harbor.2024\/dock.jpg@'s, as 'unpublishedPattern' has it (a
     -- glob's @*@ stops at a slash).
-    stemOf s = s `isPrefixOf` p && '/' `notElem` drop (length s) p
+    --
+    -- Nor a page: a draft's own page is in 'upFiles', and the stem its
+    -- photo: names is that image's, which a published photograph's page
+    -- may share (@photo: harbor.jpg@ in another draft took @harbor.md@;
+    -- audit 2026-12-08, H11).
+    stemOf s = s `isPrefixOf` p && '/' `notElem` drop (length s) p && drop (length s) p /= "md"
 
 -- | One line per withheld file, directory and image stem, sorted; for
 -- @site list-unpublished@ and the tests.

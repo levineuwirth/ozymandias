@@ -66,7 +66,8 @@ class PhotographPairings(unittest.TestCase):
         self.run_site("build")
         # The first frame's variants are the fixture's record's; the second
         # frame's namesake is no one's.
-        self.assertEqual(self.thumbs()["One"], "one.w480.jpg")
+        # A pin's thumbnail is the WebP rung where there is one (MO1).
+        self.assertEqual(self.thumbs()["One"], "one.w480.webp")
         self.assertEqual(self.thumbs()["Two"], "two.jpg")
         self.assertIn("one.w480.jpg 480w", self.page("one"))
         self.assertIn("one.w480.webp 480w", self.page("one"))
@@ -81,6 +82,7 @@ class PhotographPairings(unittest.TestCase):
         self.assertIn(f"{SERIES}/one.md", updated)
         self.assertNotIn("one.w480.webp", self.page("one"))
         self.assertIn("one.w480.jpg 480w", self.page("one"))
+        self.assertEqual(self.thumbs()["One"], "one.w480.jpg")
         # A page that shows no photograph of that directory is not rebuilt.
         self.assertFalse({u for u in updated if u.startswith("content/essays/")}, updated)
         self.assertEqual(self.updated(self.run_site("build")), set())
@@ -92,11 +94,13 @@ class PhotographPairings(unittest.TestCase):
         (self.site / SERIES / "one.w480.webp").write_bytes(original)
         self.run_site("build")
         self.assertIn("one.w480.webp 480w", self.page("one"))
+        self.assertEqual(self.thumbs()["One"], "one.w480.webp")
         (self.site / "data/companions.json").write_text(
             json.dumps({f"{SERIES}/one.w480.webp": f"{SERIES}/one.w480.jpg"}), encoding="utf-8")
         self.assertIn(f"{SERIES}/one.md", self.updated(self.run_site("build")))
         self.assertNotIn("one.w480.webp", self.page("one"))
         self.assertIn("one.w480.jpg 480w", self.page("one"))
+        self.assertEqual(self.thumbs()["One"], "one.w480.jpg")
 
         # The second frame's variant is recorded (as an adoption would):
         # its pin takes it on the next build.

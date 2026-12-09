@@ -194,6 +194,13 @@
 }
 
 
+/* A score's thumbnail, inverted in a dark theme as the catalog's and a
+   composition's are (audit 2026-12-08, M07). */
+.portal-shelf-cover--score {
+    filter: var(--score-thumbnail-filter);
+}
+
+
 .portal-shelf-cover[hidden] {
     display: none;
 }

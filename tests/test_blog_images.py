@@ -260,8 +260,12 @@ class BlogImages(Site):
         # The collection's entry, from its own directory and the one above.
         self.assertRegex(feed, rf'<img[^>]*src="{re.escape(at)}trip/day-one\.map\.svg"')
         self.assertRegex(feed, rf'<img[^>]*src="{re.escape(at)}shared\.svg"')
-        # What was whole, rooted at the site or within the page is as written.
-        for kept in ('href="#lake"', 'href="/index.html"', 'href="https://example.org/a.png"',
+        # A place on the page is the page's: in a reader there is no page
+        # around the entry for it to name (O08).
+        self.assertIn(f'href="{at}first.html#lake"', feed)
+        self.assertNotIn('href="#lake"', feed)
+        # What was whole or rooted at the site is as written.
+        for kept in ('href="/index.html"', 'href="https://example.org/a.png"',
                      'href="&#47;index.html"', 'href="&#32;/index.html"'):
             self.assertIn(kept, feed)
         # A comment is not markup, and is as written too.

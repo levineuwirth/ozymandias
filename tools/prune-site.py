@@ -10,6 +10,10 @@ withheld again with `refresh --movements` left the old files in _site —
 and `rsync --delete` kept them public until the weekly clean (audit M02).
 For a withheld movement that defeats the point of withholding it.
 
+Photographs are the same: their images and the WebP and width rungs made
+from them are gitignored, copied one to one into _site/photography/, and a
+deleted one stayed public (audit 2026-12-08, M11).
+
 Run after the last compile pass, before compression and signing:
 
     tools/prune-site.py _site
@@ -31,11 +35,34 @@ SITE_ROOT = sitelib.SITE_ROOT
 # (published tree under _site, its source tree, the subdirectory of each
 # work whose files are copied one to one from gitignored sources)
 TREES = [("music", SITE_ROOT / "content" / "music", "scores")]
+# (published tree under _site, its source tree): media copied one to one,
+# at the top and one directory down, as Photography.photographyAssets has
+# them. Only images: the pages, feed and JSON there are the build's own.
+MEDIA = [("photography", SITE_ROOT / "content" / "photography")]
+IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".tif", ".tiff"}
 SIDECARS = (".br", ".gz", ".sig")
 
 
-def prune(site: Path, trees=TREES) -> list[Path]:
+def _unsidecar(name: str) -> str:
+    for suffix in SIDECARS:
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def prune(site: Path, trees=TREES, media=MEDIA) -> list[Path]:
     removed: list[Path] = []
+    for published, source in media:
+        base = site / published
+        if not base.is_dir():
+            continue
+        for f in sorted([*base.glob("*"), *base.glob("*/*")]):
+            if not f.is_file():
+                continue
+            name = _unsidecar(f.relative_to(base).as_posix())
+            if Path(name).suffix.lower() in IMAGES and not (source / name).exists():
+                f.unlink()
+                removed.append(f)
     for published, source, sub in trees:
         base = site / published
         if not base.is_dir():
@@ -46,11 +73,7 @@ def prune(site: Path, trees=TREES) -> list[Path]:
                 continue
             for f in sorted(p for p in out_dir.rglob("*") if p.is_file()):
                 rel = f.relative_to(base)
-                name = rel.as_posix()
-                for suffix in SIDECARS:
-                    if name.endswith(suffix):
-                        name = name[: -len(suffix)]
-                        break
+                name = _unsidecar(rel.as_posix())
                 if not (source / name).exists():
                     f.unlink()
                     removed.append(f)

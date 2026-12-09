@@ -312,10 +312,11 @@ build-locked: engine-committed
 	  echo "build: removing _site/drafts (post-compile)"; \
 	  rm -rf _site/drafts; \
 	fi
-# Hakyll never deletes an output whose source is gone, and the score
-# pages are gitignored, so build-freshness never sees them go: remove
-# published score files that no longer have a source (audit M02).
-	@$(call with_switch,music,python3 $(call tool,prune-site.py) _site)
+# Hakyll never deletes an output whose source is gone, and score pages and
+# photographs are gitignored, so build-freshness never sees them go: remove
+# published ones that no longer have a source (audits M02, M11). Whatever
+# the switches: a tree the site does not publish is not there to prune.
+	@python3 $(call tool,prune-site.py) _site
 # Nor an earlier version of the first-party assets: only this build's ships
 # from here. The deploy keeps the earlier ones on the server.
 	@python3 $(call tool,asset-versions.py) prune _site

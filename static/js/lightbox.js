@@ -189,7 +189,7 @@
                         figcaptionText = figcaption.textContent.trim();
                     }
                 }
-                open(el.src, el.alt, figcaptionText, el);
+                open(window.ozyUtils.fullImage(el), el.alt, figcaptionText, el);
             }
 
             el.addEventListener('click', activate);

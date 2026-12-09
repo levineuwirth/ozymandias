@@ -34,12 +34,12 @@
             var dateEl  = card.querySelector('.photo-card-date');
             var link    = card.querySelector('.photo-card-link');
             frames.push({
-                /* P01: `src` deliberately, not `currentSrc`. Card images
-                   now carry a srcset ladder, so currentSrc is whichever
+                /* P01: the full delivery source, not `currentSrc`. Card
+                   images carry a srcset ladder, so currentSrc is whichever
                    rung the grid slot needed — 480px wide, in a full-screen
-                   slideshow. The `src` attribute stays the full delivery
-                   source, which is also what lightbox.js opens. */
-                src:   im.src,
+                   slideshow. Its WebP where there is one (MO1), as
+                   lightbox.js opens. */
+                src:   window.ozyUtils.fullImage(im),
                 alt:   im.alt || '',
                 title: titleEl ? titleEl.textContent.trim() : '',
                 date:  dateEl ? dateEl.textContent.trim() : '',

@@ -20,12 +20,13 @@ module Photography
     , photographyAssets
     ) where
 
+import           Data.Char              (isSpace)
 import           Control.Applicative    ((<|>))
-import           Control.Monad          (forM, forM_)
+import           Control.Monad          (filterM, forM, forM_)
 import           Data.List              (intercalate, isInfixOf, isPrefixOf, nub, sort, sortBy)
 import qualified Data.Map.Strict        as Map
 import           Data.Map.Strict        (Map)
-import           Data.Maybe             (mapMaybe, fromMaybe, catMaybes)
+import           Data.Maybe             (mapMaybe, fromMaybe, catMaybes, listToMaybe)
 import qualified Data.Set               as Set
 import           Data.Set               (Set)
 import           Data.Ord               (Down (..), comparing)
@@ -43,9 +44,9 @@ import           Hakyll
 import           DerivedImages (pairedWithC)
 import           Config                (SiteConfig (..), FeedSpec (..), loadConfig, loadFeed, renderSiteFeed, photoFeed)
 import           Compilers              (pageCompiler, photographyCompiler)
-import           Contexts               (feedTitleField, photographyCtx, pageCtx, siteCtx,
+import           Contexts               (feedTitleField, photographyCtx, pageCtx, plainText, siteCtx,
                                          recentFirstByDisplay, feedBody, feedMetaFields,
-                                         photoVariantName)
+                                         photoVariantName, photoWebpName)
 import qualified Patterns               as P
 import           Utils                  (canonicalUrlPath, exposureISO, formatBytes, inDefault, jsonText, stripPrefixRoute)
 
@@ -504,11 +505,6 @@ buildPin item = do
                 -- The page's canonical URL, as photos.json's
                 -- canonical-url has it: the key that joins the two.
                 url     = canonicalUrlPath r
-                -- Co-located assets live beside the entry's Markdown and
-                -- route to the directory the entry's own URL is under.
-                assetDir = takeDirectory fp
-                assetUrl = if isFlat then "/photography"
-                                     else "/photography/" ++ slug
                 captured = lookupString "captured" meta
                 -- Location and series let the map aggregate: photographs
                 -- rounded to the same city-level coordinate are one place,
@@ -523,23 +519,10 @@ buildPin item = do
             -- checked on disk because the ladder is only as complete as
             -- the last tools/generate-thumbnails.py run, and fall back to
             -- the source so a map pin never loses its picture.
-            thumb <- case photo of
-                -- A flat single's photo: is a URL already (root-relative,
-                -- its file under content/), or another site's.
-                Just p | "://" `isInfixOf` p -> return p
-                -- A file of the variant's name is the photograph's only
-                -- by the tools' record ("DerivedImages"), here as on its
-                -- page.
-                Just p | "/" `isPrefixOf` p -> do
-                    let variant = photoVariantName p 480
-                    hasVariant <- pairedWithC ("content" ++ p) ("content" ++ variant)
-                    return (if hasVariant then variant else p)
-                Just p | not (null p) -> do
-                    let variant = photoVariantName p 480
-                    hasVariant <- pairedWithC (assetDir </> p) (assetDir </> variant)
-                    return $ assetUrl ++ "/"
-                             ++ (if hasVariant then variant else p)
-                _ -> return ""
+            -- Its WebP, as the page's own <picture> serves it: the
+            -- tooltip has no <picture>, and it loaded the JPEG, a fifth
+            -- larger (audit 2026-12-08, MO1).
+            thumb <- photoRungUrl True 480 fp photo
             return $ Just $ Aeson.object $
                     [ "slug"     .= slug
                     , "title"    .= title
@@ -551,6 +534,31 @@ buildPin item = do
                       ++ maybe [] (\l -> ["location" .= l]) place
                       ++ maybe [] (\x -> ["series"   .= x]) series
         _ -> return Nothing
+
+-- | An entry's photograph at a width rung, as a root-relative (or another
+--   site's) URL: the @width@ variant where the tools' record pairs one
+--   with it ("DerivedImages"), as on its page, its WebP first when @webp@,
+--   else the source; "" for
+--   an entry with no @photo:@. Directory entries and series children key
+--   their assets off their directory, a flat single off /photography/,
+--   and a flat single's @photo:@ may be a URL already (root-relative, its
+--   file under content/, or another site's).
+photoRungUrl :: Bool -> Int -> FilePath -> Maybe String -> Compiler String
+photoRungUrl webp width fp photo = case photo of
+    Just p | "://" `isInfixOf` p -> return p
+    Just p | "/" `isPrefixOf` p -> pick ("content" ++) "" p
+    Just p | not (null p)       -> pick (assetDir </>) (assetUrl ++ "/") p
+    _ -> return ""
+  where
+    pick onDisk url p = do
+        let jpeg  = photoVariantName p width
+            tries = [photoWebpName jpeg | webp] ++ [jpeg]
+        found <- filterM (pairedWithC (onDisk p) . onDisk) tries
+        return $ url ++ fromMaybe p (listToMaybe found)
+    isFlat   = takeDirectory fp == "content/photography" && takeFileName fp /= "index.md"
+    assetDir = takeDirectory fp
+    assetUrl = if isFlat then "/photography"
+                         else "/photography/" ++ takeFileName (takeDirectory fp)
 
 -- | @/photography/map.json@ — JSON array of geo-tagged photo pins
 --   for the Leaflet client. Excludes entries with @geo-precision:
@@ -697,22 +705,19 @@ photographyFeedDescription = field "description" $ \item -> do
     let ident = itemIdentifier item
     body <- itemBody <$> (loadSnapshot ident "content" :: Compiler (Item String))
     meta <- getMetadata ident
-    let fp     = toFilePath ident
-        -- Same asset-path derivation as 'buildPin': directory entries
-        -- (<slug>/index.md) and series children (<series>/<photo>.md)
-        -- both key assets off the parent directory; a flat single
-        -- (content/photography/foo.md) has no entry directory, so its
-        -- co-located assets route to /photography/ directly.
-        isFlat = takeDirectory fp == "content/photography"
-                 && takeFileName fp /= "index.md"
-        slug   = takeFileName (takeDirectory fp)
-        imgTag = case lookupString "photo" meta of
-            Just p | not (null p) ->
-                let src = if isFlat then "/photography/" ++ p
-                                    else "/photography/" ++ slug ++ "/" ++ p
-                in  "<p><img src=\"" ++ siteUrl cfg
-                    ++ src ++ "\" alt=\"\"></p>\n"
-            _ -> ""
+    -- The 1440px rung, not the 2400px source, the URL the map's pins use
+    -- (a flat single's photo: as written, another site's as it is), and
+    -- the alt text its page gives (alt:, else the title), escaped: the
+    -- feed put /photography/ before any photo:, wrote it unescaped, and
+    -- gave every photograph alt="" (audit 2026-12-08, X15).
+    -- The JPEG: a feed reader that shows images does not always show WebP.
+    src <- photoRungUrl False 1440 (toFilePath ident) (lookupString "photo" meta)
+    let absolute = if "/" `isPrefixOf` src then siteUrl cfg ++ src else src
+        alt      = fromMaybe "" (lookupString "alt" meta `orElse` lookupString "title" meta)
+        orElse a b = case a of { Just x | not (all isSpace x) -> Just x; _ -> b }
+        imgTag | null src  = ""
+               | otherwise = "<p><img src=\"" ++ escapeHtml absolute ++ "\" alt=\""
+                             ++ plainText alt ++ "\"></p>\n"
     (imgTag ++) <$> feedBody item body
 
 -- | @/photography/feed.xml@ — Atom feed of the most recent 30 photo

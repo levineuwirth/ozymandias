@@ -16,10 +16,12 @@ module Contexts
     , svgAspect
     , photographyCtx
     , photoVariantName
+    , photoWebpName
     , contentKindField
     , abstractField
     , descriptionField
     , plainField
+    , plainText
     , pageStylesheetsField
     , feedTitleField
     , tagLinksField
@@ -56,7 +58,7 @@ import qualified Data.Vector        as V
 import Data.Char               (isAsciiLower, isDigit, isSpace, toLower, toUpper)
 import Data.List               (intercalate, isInfixOf, isPrefixOf, sortBy,
                                 stripPrefix)
-import Data.Maybe              (fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
+import Data.Maybe              (catMaybes, fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
 import Data.Ord                (Down (..), comparing)
 import qualified Data.Scientific    as Sci
 import qualified Data.Set           as Set
@@ -1249,9 +1251,71 @@ feedMetaFields =
                Just r  -> return (canonicalUrlPath r)
                Nothing -> noResult "feed item has no route")
 
--- | @$description$@ for a feed entry: the page's body ('feedBody').
+-- | @$description$@ for a feed entry: the page's body ('feedBody'), or,
+--   for a page whose body has no words (a composition, whose page is its
+--   front matter), its abstract, else what its catalog row says of it:
+--   the five works' entries were empty (audit 2026-12-08, O08).
 feedBodyField :: Context String
-feedBodyField = field "description" (\item -> feedBody item (itemBody item))
+feedBodyField = field "description" $ \item ->
+    if not (null (words (stripTags (itemBody item))))
+        then feedBody item (itemBody item)
+        else do
+            meta <- getMetadata (itemIdentifier item)
+            let say k = lookupString k meta >>= \v -> if all isSpace v then Nothing else Just v
+                facts = catMaybes [ ("for " ++) <$> say "instrumentation", say "duration"
+                                  , ("completed " ++) <$> say "completed" ]
+                sentence = case intercalate ", " facts of
+                    []       -> ""
+                    (c : cs) -> "<p>" ++ escapeHtml (toUpper c : cs) ++ ".</p>"
+            return (maybe sentence (\a -> "<p>" ++ escapeHtml a ++ "</p>") (say "abstract"))
+
+-- | A figure's or a score excerpt's drawing, in a feed, as a link to it on
+--   its page. A drawing is a whole SVG, its glyphs and paths, and an
+--   entry carried every one: the feed was 3.4 MB for thirty entries, the
+--   SVGs 0.7 MB of it, and a reader that shows SVG at all rarely shows
+--   these (audit 2026-12-08, O08). The caption stays.
+linkFigures :: String -> T.Text -> T.Text
+linkFigures page t = case [ (T.length pre, m) | m <- markers
+                                              , let (pre, rest) = T.breakOn m t, not (T.null rest) ] of
+    [] -> t
+    found ->
+        let (at, _)       = minimum found
+            (pre, rest)   = T.splitAt at t
+            (_, after)    = T.breakOn "</div>" rest
+            figId         = idOf (snd (T.breakOnEnd "<figure" pre))
+            href          = page ++ maybe "" (("#" ++) . T.unpack) figId
+            link          = "<p><a href=\"" <> T.pack (escapeHtml href)
+                            <> "\">The figure is on the page.</a></p>"
+        in  if T.null after then t
+            else pre <> link <> linkFigures page (T.drop (T.length "</div>") after)
+  where
+    markers = ["<div class=\"viz-scroll\"", "<div class=\"score-fragment-inner\""]
+    idOf figureTail
+        | T.null figureTail = Nothing
+        | otherwise =
+            let tag = T.takeWhile (/= '>') figureTail
+                (_, v) = T.breakOn " id=\"" tag
+            in  if T.null v then Nothing
+                else Just (T.takeWhile (/= '"') (T.drop (T.length " id=\"") v))
+
+-- | HTML cut into what is inside an @\<svg\>@ ('Left', nested ones
+--   counted) and what is not ('Right'): an SVG's @href="#…"@ names its own
+--   glyphs and gradients, and a link's names a place on the page.
+svgSegments :: T.Text -> [Either T.Text T.Text]
+svgSegments t = case T.breakOn "<svg" t of
+    (pre, rest) | T.null rest -> [Right pre]
+                | otherwise   -> let n = balanced rest 0 0
+                                 in  Right pre : Left (T.take n rest) : svgSegments (T.drop n rest)
+  where
+    balanced s depth pos =
+        let here      = T.drop pos s
+            (a, open) = T.breakOn "<svg" here
+            (c, shut) = T.breakOn "</svg>" here
+        in  if T.null shut then T.length s
+            else if not (T.null open) && T.length a < T.length c
+                then balanced s (depth + 1 :: Int) (pos + T.length a + 4)
+                else let pos' = pos + T.length c + 6
+                     in  if depth <= 1 then pos' else balanced s (depth - 1) pos'
 
 -- | An entry's HTML as a feed carries it: every relative URL in its
 --   attributes (@src@, @srcset@, @href@, @poster@) made whole against the
@@ -1269,7 +1333,15 @@ feedBody item html = do
         Nothing -> html
         Just r  ->
             let base = siteUrl cfg ++ "/" ++ (case takeDirectory r of { "." -> ""; d -> d ++ "/" })
-            in  mapUrlsRead (\url -> if isRelative url then Just (resolveAgainst base url) else Nothing) html
+                page = siteUrl cfg ++ canonicalUrlPath r
+                relative url = if isRelative url then Just (resolveAgainst base url) else Nothing
+                -- Outside an SVG a fragment is a place on the page (a note,
+                -- a figure, a section), and in a reader it named nothing:
+                -- it is made the page's (audit 2026-12-08, O08).
+                linked url | "#" `isPrefixOf` url = Just (page ++ url)
+                           | otherwise            = relative url
+                piece = either (mapUrlsRead relative . T.unpack) (mapUrlsRead linked . T.unpack)
+            in  concatMap piece (svgSegments (linkFigures page (T.pack html)))
 
 -- | @$canonical-url$@ — 'canonicalUrlPath' of the item's own route.
 --

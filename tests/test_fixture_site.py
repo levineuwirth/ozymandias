@@ -715,6 +715,70 @@ class FixtureBuilds(unittest.TestCase):
             self.assertNotIn(f"[license] content/essays/{known}", self.rebuilt_said)
             self.assertNotIn(f"[license] content/poetry/{known}", self.rebuilt_said)
 
+    def test_a_feed_entry_carries_no_drawings_and_its_links_reach_the_page(self):
+        # O08: a figure's or a score's SVG is a link to it on the page, and
+        # a fragment link outside an SVG names the page's place.
+        self.refused("full")
+        feed = (self.sites["full"] / "_site/feed.xml").read_text(encoding="utf-8")
+        entry = next(e for e in feed.split("<entry>") if "/essays/capabilities/" in e)
+        self.assertNotIn("<svg", entry)
+        self.assertIn("The figure is on the page.", entry)
+        self.assertIn("A two-bar motif.", entry)
+        self.assertNotRegex(entry, r'href="#')
+        self.assertIn('href="https://', entry)
+
+    def test_the_photograph_feed_the_map_and_the_stats(self):
+        # X15: the feed's image is the URL the map's pins use, with the
+        # page's alt text, escaped. MO1: a pin's thumbnail is its WebP rung.
+        # H12: a photograph in a directory of its own is counted; a series'
+        # landing is not. O08: a composition without words has a summary.
+        files = {
+            "content/photography/solo/index.md":
+                "---\ntitle: Solo\ndate: 2026-05-06\ntags: [photography]\nphoto: solo.jpg\n"
+                "alt: 'A \"quoted\" & ampersanded view'\n---\n",
+            "content/photography/solo/solo.jpg": (FIXTURE / "content/photography/lone-frame.jpg").read_bytes(),
+            # M07: a score as a portal's cover is marked for inversion.
+            "content/tag-meta/notes.md": "---\ncover: /music/a-piece/scores/page-1.svg\n---\n",
+            "content/music/b-piece/index.md":
+                "---\ntitle: B Piece\ndate: 2026-03-01\nyear: 2026\ntags: [music]\n"
+                "instrumentation: string quartet\nduration: ca. 5'\ncompleted: 1 March 2026\n"
+                "category: chamber\n---\n",
+        }
+        def with_music(c):
+            c["feeds"][0]["sections"] = [*c["feeds"][0]["sections"], "music"]
+            c["feeds"].append({"path": "photography/feed.xml", "title": "Photographs",
+                               "description": "New photographs.", "sections": ["photography"]})
+            return c
+        site = self.rebuilt("photo-feed", with_music, files) / "_site"
+        photos = (site / "photography/feed.xml").read_text(encoding="utf-8")
+        url = yaml.safe_load((FIXTURE / "site.yaml").read_text(encoding="utf-8"))["url"].rstrip("/")
+        self.assertIn(f'<img src="{url}/photography/lone-frame.jpg" alt="Lone Frame">', photos)
+        self.assertNotIn("/photography//photography/", photos)
+        self.assertIn(f'<img src="{url}/photography/solo/solo.jpg" '
+                      'alt="A &quot;quoted&quot; &amp; ampersanded view">', photos)
+        self.assertNotIn('alt=""', photos)
+        pins = json.loads((site / "photography/map.json").read_text(encoding="utf-8"))
+        self.assertIn("/photography/fixture-series/one.w480.webp", [p.get("thumb") for p in pins])
+        stats = (site / "stats/index.html").read_text(encoding="utf-8")
+        # lone-frame, solo, and the series' three frames.
+        self.assertRegex(stats, r"<dt>Photographs</dt><dd>5</dd>")
+        self.assertIn('data-cover="/music/a-piece/scores/page-1.svg" data-cover-score>',
+                      (site / "index.html").read_text(encoding="utf-8"))
+        feed = (site / "feed.xml").read_text(encoding="utf-8")
+        entry = next(e for e in feed.split("<entry>") if "/music/b-piece/" in e)
+        self.assertIn("<p>For string quartet, ca. 5&#39;, completed 1 March 2026.</p>", entry)
+
+    def test_the_build_page_counts_every_directory_and_says_when(self):
+        # H10: build/Filters/ and the scripts' subdirectories are counted.
+        # O06: the output table says it was counted mid-build.
+        self.refused("full")
+        page = (self.sites["full"] / "_site/build/index.html").read_text(encoding="utf-8")
+        modules = [p for p in engine_path("build").rglob("*.hs")]
+        self.assertTrue(any(p.parent.name == "Filters" for p in modules))
+        lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in modules)
+        self.assertIn(f"{lines:,} lines across {len(modules)} files", page)
+        self.assertIn("Counted mid-build", page)
+
     def test_a_feed_credits_an_entry_s_own_authors(self):
         self.refused("full")
         atom = "{http://www.w3.org/2005/Atom}"
