@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -678,6 +680,88 @@ class CheckSiteTestCase(unittest.TestCase):
     def test_photo_without_gps_passes(self):
         self.write_bytes("photography/s/a.jpg", self.jpeg(0x010F, 0x0112))
         self.write_bytes("photography/s/b.jpg", b"\xff\xd8\xff\xd9")
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+
+    @staticmethod
+    def tiff(ifd0: dict, sub: dict | None = None) -> bytes:
+        """A little-endian Exif block: IFD0's tags, and an Exif sub-IFD's."""
+        import struct
+        tags = dict(ifd0)
+        if sub is not None:
+            tags[0x8769] = 8 + 2 + 12 * (len(tags) + 1) + 4
+        out = b"II" + struct.pack("<HI", 42, 8) + struct.pack("<H", len(tags))
+        out += b"".join(struct.pack("<HHII", t, 4, 1, v) for t, v in sorted(tags.items()))
+        out += struct.pack("<I", 0)
+        if sub is not None:
+            out += struct.pack("<H", len(sub)) + b"".join(
+                struct.pack("<HHII", t, 4, 1, v) for t, v in sorted(sub.items())) + struct.pack("<I", 0)
+        return out
+
+    def gate_says(self, rel: str, data: bytes) -> str:
+        self.write_bytes(rel, data)
+        code, output = self.run_gate()
+        os.unlink(self.root / rel)
+        return output if code else ""
+
+    def test_what_the_gate_finds_in_each_format(self):
+        # Fill bytes, WebP, PNG, XMP and serial numbers all went unseen
+        # (audit 2026-12-08, X8).
+        import struct
+        gps_xmp = (b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta><rdf:Description "
+                   b"exif:GPSLatitude=\"55,40.72N\"/></x:xmpmeta>")
+        serial = self.tiff({0x010F: 0}, sub={0xA431: 0})
+        app1 = lambda body: b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body
+
+        def riff(kind, body):
+            chunk = kind + struct.pack("<I", len(body)) + body + b"\0" * (len(body) % 2)
+            return b"RIFF" + struct.pack("<I", 4 + len(chunk)) + b"WEBP" + chunk
+
+        def png(*chunks):
+            """A PNG of (kind, body) chunks, each with a dummy CRC."""
+            return b"\x89PNG\r\n\x1a\n" + b"".join(
+                struct.pack(">I", len(body)) + kind + body + b"\0" * 4 for kind, body in chunks)
+
+        cases = {
+            "fill bytes": ("a.jpg", b"\xff\xd8\xff\xff" + app1(b"Exif\0\0" + self.tiff({0x8825: 0})),
+                           "GPS position"),
+            "jpeg xmp": ("a.jpg", b"\xff\xd8" + app1(gps_xmp), "GPS position (XMP)"),
+            "jpeg serial": ("a.jpg", b"\xff\xd8" + app1(b"Exif\0\0" + serial), "body serial number"),
+            "webp exif": ("a.webp", riff(b"EXIF", self.tiff({0x8825: 0})), "GPS position"),
+            "webp xmp": ("a.webp", riff(b"XMP ", b"<rdf:Description aux:SerialNumber='1'/>"),
+                         "serial number (XMP)"),
+            "png exif": ("a.png", png((b"eXIf", self.tiff({0x8825: 0}))), "GPS position"),
+            # After the image data, where the specification allows it.
+            "png exif after idat": ("a.png", png((b"IDAT", b"\0" * 9), (b"eXIf", self.tiff({0x8825: 0})),
+                                                 (b"IEND", b"")), "GPS position"),
+        }
+        for name, (rel, data, finding) in cases.items():
+            with self.subTest(name):
+                self.assertIn(f"carries {finding}", self.gate_says(f"photography/s/{rel}", data))
+        for name, (rel, data) in {"a plain webp": ("a.webp", riff(b"VP8 ", b"\0" * 10)),
+                                  "an icc profile": ("a.webp", riff(b"ICCP", b"\0" * 20)),
+                                  "a plain png": ("a.png", png((b"IHDR", b"\0" * 13), (b"IDAT", b"\0" * 9),
+                                                               (b"IEND", b"")))}.items():
+            with self.subTest(name):
+                self.assertEqual(self.gate_says(f"photography/s/{rel}", data), "")
+
+    @unittest.skipUnless(shutil.which("exiftool"), "needs exiftool")
+    def test_a_camera_s_tags_written_by_exiftool_are_found(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("needs Pillow")
+        path = self.root / "photography/s/a.jpg"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (8, 8)).save(path)
+        subprocess.run(["exiftool", "-q", "-overwrite_original", "-GPSLatitude=55.67", "-GPSLatitudeRef=N",
+                        "-SerialNumber=123", "-XMP-exif:GPSLongitude=12.5", str(path)], check=True)
+        code, output = self.run_gate()
+        self.assertEqual(code, 1)
+        for finding in ("GPS position", "body serial number", "GPS position (XMP)"):
+            self.assertIn(finding, output)
+        subprocess.run(["exiftool", "-q", "-overwrite_original", "-all=", "--icc_profile:all", str(path)],
+                       check=True)
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
 

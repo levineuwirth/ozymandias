@@ -768,36 +768,144 @@ def check_webp_shown(site_dir: str, html_files: list[tuple[str, str]],
                         "make adopt-images", as_error=as_error)
 
 
-def jpeg_gps(path: str) -> bool:
-    """Whether a JPEG's EXIF (APP1) carries a GPS IFD pointer (tag 0x8825).
-    Reads markers up to the image data only; anything unparseable is
-    treated as no EXIF rather than guessed at."""
+# What a published photograph must not carry: where it was taken, and the
+# serial numbers that tie it to one camera and lens. Exif tags (the GPS IFD
+# pointer in IFD0; the serials in the Exif sub-IFD) and their XMP names.
+EXIF_GPS_IFD, EXIF_SUB_IFD = 0x8825, 0x8769
+EXIF_SERIALS = {0xA431: "body serial number", 0xA435: "lens serial number"}
+XMP_PRIVATE = re.compile(rb"\b(?:exif:GPS(?:Latitude|Longitude)|\w+:(?:Body|Lens|Internal)?SerialNumber)\b")
+
+
+def tiff_private(tiff: bytes) -> list[str]:
+    """What an Exif (TIFF) block carries of EXIF_GPS_IFD and EXIF_SERIALS."""
+    import struct
+    found: list[str] = []
+    endian = {b"II": "<", b"MM": ">"}.get(tiff[:2])
+    if endian is None:
+        return found
+
+    def entries(offset: int) -> dict[int, int]:
+        (count,) = struct.unpack(endian + "H", tiff[offset:offset + 2])
+        tags = {}
+        for i in range(count):
+            at = offset + 2 + 12 * i
+            tag, _, _, value = struct.unpack(endian + "HHII", tiff[at:at + 12])
+            tags[tag] = value
+        return tags
+
+    (ifd0,) = struct.unpack(endian + "I", tiff[4:8])
+    top = entries(ifd0)
+    if EXIF_GPS_IFD in top:
+        found.append("GPS position")
+    if EXIF_SUB_IFD in top:
+        sub = entries(top[EXIF_SUB_IFD])
+        found += [name for tag, name in EXIF_SERIALS.items() if tag in sub]
+    return found
+
+
+def xmp_private(xmp: bytes) -> list[str]:
+    names = {m.group(0) for m in XMP_PRIVATE.finditer(xmp)}
+    found = []
+    if any(b"GPS" in n for n in names):
+        found.append("GPS position (XMP)")
+    if any(n.endswith(b"SerialNumber") for n in names):
+        found.append("serial number (XMP)")
+    return found
+
+
+def jpeg_private(f) -> list[str]:
+    """The APP1 segments before the image data: Exif and XMP. Fill bytes
+    (0xFF repeated before a marker) and markers without a length are
+    stepped over, as a decoder does: the first fill byte stopped the walk
+    and passed what followed (audit 2026-12-08, X8)."""
+    import struct
+    found: list[str] = []
+    f.seek(2)
+    while True:
+        byte = f.read(1)
+        if byte != b"\xff":
+            return found
+        code = f.read(1)
+        while code == b"\xff":
+            code = f.read(1)
+        if not code or code[0] in (0xDA, 0xD9):
+            return found
+        if code[0] == 0x01 or 0xD0 <= code[0] <= 0xD7:
+            continue
+        (length,) = struct.unpack(">H", f.read(2))
+        body = f.read(length - 2)
+        if code[0] != 0xE1:
+            continue
+        if body.startswith(b"Exif\0\0"):
+            found += tiff_private(body[6:])
+        elif body.startswith(b"http://ns.adobe.com/xap/1.0/\0"):
+            found += xmp_private(body)
+
+
+def riff_private(f) -> list[str]:
+    """A WebP's EXIF and XMP chunks."""
+    import struct
+    found: list[str] = []
+    f.seek(12)
+    while True:
+        head = f.read(8)
+        if len(head) < 8:
+            return found
+        kind, (size,) = head[:4], struct.unpack("<I", head[4:])
+        if kind in (b"EXIF", b"XMP "):
+            body = f.read(size)
+            if kind == b"XMP ":
+                found += xmp_private(body)
+            else:
+                found += tiff_private(body[6:] if body.startswith(b"Exif\0\0") else body)
+            f.seek(size % 2, 1)
+        else:
+            f.seek(size + size % 2, 1)
+
+
+def png_private(f) -> list[str]:
+    """A PNG's eXIf chunk, and XMP in an iTXt one, wherever they are before
+    IEND: the specification allows both after the image data, which stopped
+    the walk until a review of 2026-12-08's X8 found it."""
+    import struct
+    found: list[str] = []
+    f.seek(8)
+    while True:
+        head = f.read(8)
+        if len(head) < 8:
+            return found
+        (size,), kind = struct.unpack(">I", head[:4]), head[4:]
+        if kind == b"IEND":
+            return found
+        if kind in (b"eXIf", b"iTXt"):
+            body = f.read(size)
+            if kind == b"eXIf":
+                found += tiff_private(body)
+            elif body.startswith(b"XML:com.adobe.xmp\0"):
+                found += xmp_private(body)
+            f.seek(4, 1)
+        else:
+            f.seek(size + 4, 1)
+
+
+def photo_private(path: str) -> list[str]:
+    """What an image carries of its place and its camera's identity, in
+    Exif or XMP, in a JPEG, a WebP or a PNG. Reads the metadata only;
+    anything unparseable is treated as carrying nothing rather than guessed
+    at."""
     import struct
     try:
         with open(path, "rb") as f:
-            if f.read(2) != b"\xff\xd8":
-                return False
-            while True:
-                marker = f.read(2)
-                if len(marker) < 2 or marker[0] != 0xFF or marker[1] in (0xDA, 0xD9):
-                    return False
-                (length,) = struct.unpack(">H", f.read(2))
-                body = f.read(length - 2)
-                if marker[1] != 0xE1 or not body.startswith(b"Exif\0\0"):
-                    continue
-                tiff = body[6:]
-                endian = {b"II": "<", b"MM": ">"}.get(tiff[:2])
-                if endian is None:
-                    return False
-                (ifd,) = struct.unpack(endian + "I", tiff[4:8])
-                (count,) = struct.unpack(endian + "H", tiff[ifd:ifd + 2])
-                for i in range(count):
-                    (tag,) = struct.unpack(endian + "H", tiff[ifd + 2 + 12 * i: ifd + 4 + 12 * i])
-                    if tag == 0x8825:
-                        return True
-                return False
-    except (OSError, struct.error, IndexError):
-        return False
+            magic = f.read(12)
+            if magic[:2] == b"\xff\xd8":
+                return jpeg_private(f)
+            if magic[:4] == b"RIFF" and magic[8:12] == b"WEBP":
+                return riff_private(f)
+            if magic[:8] == b"\x89PNG\r\n\x1a\n":
+                return png_private(f)
+            return []
+    except (OSError, struct.error, IndexError, ValueError):
+        return []
 
 
 DATA_PAGES_RE = re.compile(r'''data-pages="([^"]*)"''')
@@ -849,14 +957,18 @@ def check_score_pages(site_dir: str, report: Report) -> None:
 
 
 def check_photo_gps(site_dir: str, report: Report) -> None:
-    """T03 — a JPEG published with the camera's GPS position. The importers
-    strip EXIF, but a failed or interrupted import used to leave the
-    unstripped copy in content/, which the build publishes regardless of
-    git."""
+    """T03 — an image published with the camera's GPS position or serial
+    numbers. The importers strip EXIF, but a failed or interrupted import
+    used to leave the unstripped copy in content/, which the build publishes
+    regardless of git. JPEG, WebP and PNG, Exif and XMP: JPEG's Exif GPS
+    alone was looked at until 2026-12-08 (X8)."""
     report.check("photo-gps")
     for full, rel in walk_files(site_dir):
-        if rel.lower().endswith((".jpg", ".jpeg")) and jpeg_gps(full):
-            report.error("photo-gps", f"{rel}: carries GPS EXIF — strip it (exiftool -all=)")
+        if rel.lower().endswith((".jpg", ".jpeg", ".webp", ".png")):
+            found = photo_private(full)
+            if found:
+                report.error("photo-gps", f"{rel}: carries {', '.join(dict.fromkeys(found))} — "
+                             "strip it (exiftool -all= --icc_profile:all)")
 
 
 # The files tools/download-model.sh fetches, relative to _site/models/.
