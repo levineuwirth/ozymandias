@@ -792,8 +792,8 @@ portalShelfContext tags = do
                     ++ maybe "" (", " ++) (spanPhrase (mapMaybe pieceWhen pieces))
         return (Spine p (length under) (fromMaybe facts gloss) (cover >>= \c -> if null c then Nothing else Just c))
     mapCtx <- if not (switchOn cfg "tag-map") then return mempty else do
-        drawings          <- loadTagMaps
-        (mapTags, pieces) <- tagMapInput tags
+        drawings     <- loadTagMaps
+        (mapTags, _) <- tagMapInput tags
         -- Each tag on the map with the caption the shelf gives it when it
         -- is pointed at on the map: its gloss, else its facts.
         captions <- forM mapTags $ \t -> do
