@@ -35,8 +35,10 @@ the files. Beyond those:
   tools write files a site should not commit: `static/**/*.webp`,
   `content/**/*.webp`, `**/*.dims.yaml`, `data/derived-images.json`,
   `data/pairings/`, `**/*.tmp`, `/IGNORE.txt`, and the `data/` build state
-  the README lists. Copy an existing site's and remove what the site does
-  not have.
+  the README lists, with the footer data a build writes (`data/footer/`
+  and, since 2026-12-09, `data/.tag-map-pieces.json`). Copy an existing
+  site's and remove what the site does not have; a site made before then
+  adds the second by hand.
 - **`site.yaml`.** A site whose source is not public leaves out
   `source-repo`, `forge-host` and `code-license` together (README,
   "`site.yaml`"). List only the sections the site has, with `address` and
