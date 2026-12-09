@@ -105,11 +105,13 @@ engine_dirty = git -C engine status --porcelain --untracked-files=normal -- . | 
 CHECK_SITE_FLAGS ?=
 
 # What a build reads besides content/: the engine, the site's sources its
-# rules read, and what else the site compiles or publishes (SITE_INPUTS).
+# rules read (overrides.yaml, which settles which file wins, among them:
+# audit 2026-12-08, D06), and what else the site compiles or publishes
+# (SITE_INPUTS).
 # The build records them for the browser tests (tools/build-inputs.py), and
 # a site's deploy can refuse a tree that differs from HEAD in any of them.
 # Expanded where it is used, so SITE_INPUTS counts wherever the site sets it.
-BUILD_INPUTS = engine templates static data tools site.yaml code-refs archive \
+BUILD_INPUTS = engine templates static data tools site.yaml overrides.yaml code-refs archive \
 	cabal.project cabal.project.freeze Makefile $(SITE_INPUTS)
 
 # ---------------------------------------------------------------------------
