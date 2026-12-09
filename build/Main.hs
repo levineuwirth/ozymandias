@@ -178,13 +178,20 @@ main = do
                             "site: " ++ store ++ " was written by other engine sources; the next build compiles everything"
                     else discardStaleCache compiledSourceHash store
             -- What the tools' records pair now, where the pages' dependencies
-            -- look for it, before Hakyll reads the site.
+            -- look for it, before Hakyll reads the site. A dry run too: a
+            -- state file is written only when what it says has changed, and
+            -- then the pages built with the old one are out of date, which
+            -- is what a dry run is asked.
             when (run /= NoBuild) refreshPairingStates
             -- And again as a watch runs: a pairing withdrawn while it does
             -- is no longer shown.
             when (run == Watching) (myThreadId >>= void . forkIO . watchPairingStates)
             siteThreads >>= setNumCapabilities
-            writeBuildStamp
+            -- Only a build that compiles: the stamp is new every time, and
+            -- a dry run (or clean, check, server) that wrote it would call
+            -- /build/ and /stats/ out of date and change the workspace
+            -- (audit 2026-12-08, H06).
+            when recording writeBuildStamp
             cfg <- readSiteConfig
             hakyllWithArgs conf options
                 (when recording (preprocess (recordCache compiledSourceHash store))

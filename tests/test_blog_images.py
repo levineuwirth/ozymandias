@@ -574,6 +574,19 @@ class BlogImages(Site):
         self.assertIn('<source srcset="../newdir/blue.webp" type="image/webp">', self.read("notebook/second.html"))
         self.assertIn('<source srcset="hand.webp" type="image/webp">', self.read("notebook/first.html"))
 
+    def test_a_dry_run_after_a_build_changes_nothing(self):
+        # The build stamp is new each time it is written: a dry run that
+        # wrote it called /build/ and /stats/ out of date (audit
+        # 2026-12-08, H06).
+        self.site("build")
+        stamp = self.root / "data/build-stamp.txt"
+        before = stamp.read_bytes()
+        said = self.site("build --dry-run")
+        self.assertEqual(stamp.read_bytes(), before)
+        self.assertNotIn("build-stamp", said)
+        self.site("check --internal-links")
+        self.assertEqual(stamp.read_bytes(), before)
+
     def test_idle_watch_exits_when_an_existing_state_is_edited(self):
         self.site("build")
         stamp = self.root / "data/build-stamp.txt"
