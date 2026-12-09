@@ -137,9 +137,12 @@ file_rules() {
 DIFF_PATHS=(content/ static/ data/ archive/ code-refs/ engine/static/)
 
 # Frontmatter fields that generate routes of their own (tag indexes, author
-# pages, collection and series listings, epistemic-status listings, and a
-# scholarly paper's PDF published beside its page, build/Scholar.hs).
-ROUTE_FIELDS='tags|author|authors|collection|series|status|scholarly|preprint|citation-pdf'
+# pages, collection and series listings, epistemic-status listings, a
+# scholarly paper's PDF published beside its page, build/Scholar.hs, and a
+# photograph's year page, /photography/by-year/<year>/, which `captured:`
+# names: a photograph moved out of the year it alone was in leaves that page
+# behind).
+ROUTE_FIELDS='tags|author|authors|collection|series|status|scholarly|preprint|citation-pdf|captured'
 
 # Read a document on stdin; print only its route-defining metadata.
 #

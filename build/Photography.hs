@@ -784,8 +784,15 @@ photographyByYearRules = do
         -- Years sorted descending so the most recent appear first.
         years = map fst $ sortBy (comparing (Down . fst)) (Map.toList yearMap)
 
-    photographyByYearIndexRule yearMap years
-    forM_ years $ \yr -> photographyByYearPageRule yr (yearMap Map.! yr)
+    -- The years are read here, while the rules run, and the pages were
+    -- compiled with no dependency on the photographs: a new photograph, or
+    -- a changed date, left the year's page and the index as they were
+    -- until a clean build (audit 2026-12-08, H04). Coarse on purpose: any
+    -- photograph's change recompiles these few pages.
+    photos <- makePatternDependency (P.allPhotoEntries .&&. hasNoVersion)
+    rulesExtraDependencies [photos] $ do
+        photographyByYearIndexRule yearMap years
+        forM_ years $ \yr -> photographyByYearPageRule yr (yearMap Map.! yr)
 
 -- | @/photography/by-year/@ — top-level index. Lists each year that
 --   has photos with the count, linking to the per-year page.
