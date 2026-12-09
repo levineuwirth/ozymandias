@@ -230,6 +230,9 @@ contexts:
       - {feed-title: Example Site, feed-url: /feed.xml}
     font-preloads:
       - {href: /fonts/example-regular.woff2}
+    # On a page with maths only (head.html's $if(math)$).
+    math-font-preloads:
+      - {href: /fonts/example-math.woff2}
   page: &page
     url: /essays/example/
     title: An Example
