@@ -162,7 +162,15 @@
     if (container._vegaResult) container._vegaResult.finalize();
     container._vegaResult = null;
     Promise.resolve().then(function () {
-      return vegaEmbed(container, mergedSpec, { actions: false, renderer: 'svg' });
+      // Expressions by interpreter, not new Function: the site's CSP
+      // refuses eval, and Vega's default compiler drew nothing under it
+      // (audit 2026-12-08, J03).
+      var options = { actions: false, renderer: 'svg' };
+      if (window.vega && window.vega.expressionInterpreter) {
+        options.ast = true;
+        options.expr = window.vega.expressionInterpreter;
+      }
+      return vegaEmbed(container, mergedSpec, options);
     })
       .then(function (result) { container._vegaResult = result; })
       .catch(function (err) { console.error('[viz]', err); })
@@ -208,7 +216,9 @@
 
   new MutationObserver(function (mutations) {
     for (var i = 0; i < mutations.length; i++) {
-      if (mutations[i].attributeName === 'data-theme') {
+      // A season's dressing sets its own ink, as a theme does.
+      if (mutations[i].attributeName === 'data-theme'
+          || mutations[i].attributeName === 'data-season') {
         reRenderAll();
         return;
       }

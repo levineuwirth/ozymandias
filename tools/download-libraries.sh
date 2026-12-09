@@ -12,8 +12,12 @@
 #   the plain one where SIMD is missing. The threaded builds are not
 #   vendored: they need cross-origin isolation, which the site does not
 #   have, and semantic-search.js asks for one thread.
-# vega: Vega 5.33.1, Vega-Lite 5.23.0 and Vega-Embed 6.29.0
-#   (templates/partials/head.html, on pages with `viz: true`). Kept on the
+# vega: Vega 5.33.1, Vega-Lite 5.23.0, Vega-Embed 6.29.0 and Vega's
+#   expression interpreter 1.2.1, its line for Vega 5
+#   (templates/partials/head.html, on pages with `viz: true`). The
+#   interpreter is what lets a chart draw under the site's CSP: Vega
+#   otherwise compiles expressions with new Function, which script-src
+#   without 'unsafe-eval' refuses (audit 2026-12-08, J03). Kept on the
 #   5/5/6 line deliberately: vega 6 / vega-lite 6 / vega-embed 7 are a spec
 #   migration for every authored figure, not a pin. These are the bytes the
 #   template's old Subresource Integrity hashes named.
@@ -40,6 +44,7 @@ TRANSFORMERS_VERSION=2.17.2
 VEGA_VERSION=5.33.1
 VEGA_LITE_VERSION=5.23.0
 VEGA_EMBED_VERSION=6.29.0
+VEGA_INTERPRETER_VERSION=1.2.1
 NPM=https://cdn.jsdelivr.net/npm
 
 group="${1:-}"
@@ -56,6 +61,7 @@ case "$group" in
             "$NPM/vega@$VEGA_VERSION/build/vega.min.js|vega.min.js|vega-$VEGA_VERSION-vega.min.js"
             "$NPM/vega-lite@$VEGA_LITE_VERSION/build/vega-lite.min.js|vega-lite.min.js|vega-lite-$VEGA_LITE_VERSION-vega-lite.min.js"
             "$NPM/vega-embed@$VEGA_EMBED_VERSION/build/vega-embed.min.js|vega-embed.min.js|vega-embed-$VEGA_EMBED_VERSION-vega-embed.min.js"
+            "$NPM/vega-interpreter@$VEGA_INTERPRETER_VERSION/build/vega-interpreter.min.js|vega-interpreter.min.js|vega-interpreter-$VEGA_INTERPRETER_VERSION-vega-interpreter.min.js"
         ) ;;
     *)
         echo "usage: $0 transformers|vega" >&2
