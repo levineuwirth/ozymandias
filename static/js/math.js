@@ -40,7 +40,7 @@
     var scrollers = window.ResizeObserver ? new ResizeObserver(function (entries) {
         entries.forEach(function (e) {
             if (e.target.matches('.math.display')) markScroller(e.target);
-            else (lines.get(e.target) || []).forEach(markWide);
+            else (lines.get(e.target) || []).forEach(markWide);   /* a Set */
         });
     }) : null;
 
@@ -80,7 +80,9 @@
         }
     }
 
-    var lines = window.Map ? new Map() : null;   /* block -> its inline formulas */
+    /* block -> the Set of its inline formulas: a Set, so a container
+       announced twice (ozy:content-added) lists each formula once. */
+    var lines = window.Map && window.Set ? new Map() : null;
 
     function inlines(scope) {
         var root = scope && scope.querySelectorAll ? scope : document;
@@ -105,8 +107,8 @@
             markWide(el);
             if (scrollers && lines) {
                 var block = lineOf(el);
-                if (!lines.has(block)) { lines.set(block, []); scrollers.observe(block); }
-                lines.get(block).push(el);
+                if (!lines.has(block)) { lines.set(block, new Set()); scrollers.observe(block); }
+                lines.get(block).add(el);
             }
         });
     }
