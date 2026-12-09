@@ -194,20 +194,32 @@ class Photography(unittest.TestCase):
                 # Each card's photograph and caption against the grid area
                 # its span gives it (rows and gap as the grid computes them):
                 # content past it runs into the card below.
-                cards = page.evaluate("""() => {
-                    const gs = getComputedStyle(document.querySelector('.photography-grid'));
-                    const row = parseFloat(gs.gridAutoRows), gap = parseFloat(gs.rowGap);
-                    return [...document.querySelectorAll('.photo-card')].map(c => {
-                        const span = +((/span (\\d+)/.exec(c.style.gridRowEnd) || [])[1] || 0);
-                        return [c.querySelector('a').getAttribute('href'), span,
-                                span * row + (span - 1) * gap,
-                                c.querySelector('.photo-card-link').getBoundingClientRect().height];
-                    });
-                }""")
-                self.assertGreater(len(cards), 1)
-                self.assertEqual([c[0] for c in cards if not c[1]], [], "cards without a span")
-                self.assertEqual([c for c in cards if c[3] > c[2] + 0.5], [],
-                                 "cards whose content runs past their area: [href, span, area, content]")
+                self.cards_fit(page)
+                # The reader's text size changes the captions and not the
+                # window: the spans follow it (audit 2026-12-08, J01).
+                for size in ("29px", "17px"):
+                    with self.subTest(browser=browser, text_size=size):
+                        page.evaluate(f"""async () => {{
+                            document.documentElement.style.setProperty('--text-size', '{size}');
+                            for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(r));
+                        }}""")
+                        self.cards_fit(page)
+
+    def cards_fit(self, page) -> None:
+        cards = page.evaluate("""() => {
+            const gs = getComputedStyle(document.querySelector('.photography-grid'));
+            const row = parseFloat(gs.gridAutoRows), gap = parseFloat(gs.rowGap);
+            return [...document.querySelectorAll('.photo-card')].map(c => {
+                const span = +((/span (\\d+)/.exec(c.style.gridRowEnd) || [])[1] || 0);
+                return [c.querySelector('a').getAttribute('href'), span,
+                        span * row + (span - 1) * gap,
+                        c.querySelector('.photo-card-link').getBoundingClientRect().height];
+            });
+        }""")
+        self.assertGreater(len(cards), 1)
+        self.assertEqual([c[0] for c in cards if not c[1]], [], "cards without a span")
+        self.assertEqual([c for c in cards if c[3] > c[2] + 0.5], [],
+                         "cards whose content runs past their area: [href, span, area, content]")
 
     # -- the map -----------------------------------------------------------
 

@@ -288,6 +288,15 @@
             var active = false;
             var frame = null;
             var images = [];
+            /* A card's span is its caption's height too, and that changes
+               with the reader's text size and the faces arriving, with no
+               resize of the window: cards overlapped by hundreds of pixels
+               after a text-size change (audit 2026-12-08, J01). Watching
+               the captions catches both; setting a span does not change a
+               caption's size, so it does not feed itself. */
+            var captions = typeof ResizeObserver === 'function'
+                ? new ResizeObserver(function () { scheduleLayout(); })
+                : null;
 
             function scheduleLayout() {
                 if (frame !== null) window.cancelAnimationFrame(frame);
@@ -308,6 +317,14 @@
                         images = Array.from(grid.querySelectorAll('.photo-card-img'));
                         images.forEach(function (img) { img.addEventListener('load', imageLoaded); });
                         window.addEventListener('resize', scheduleLayout);
+                        if (captions) {
+                            grid.querySelectorAll('.photo-card-meta').forEach(function (m) {
+                                captions.observe(m);
+                            });
+                        }
+                        if (document.fonts && document.fonts.ready) {
+                            document.fonts.ready.then(scheduleLayout, function () {});
+                        }
                     }
                     // Includes cached images, whose load event has already fired.
                     scheduleLayout();
@@ -317,6 +334,7 @@
                     if (frame !== null) window.cancelAnimationFrame(frame);
                     frame = null;
                     window.removeEventListener('resize', scheduleLayout);
+                    if (captions) captions.disconnect();
                     images.forEach(function (img) { img.removeEventListener('load', imageLoaded); });
                     images = [];
                     clearAllRowSpans();
