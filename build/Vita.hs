@@ -27,7 +27,7 @@ module Vita
 
 import Data.Aeson         (FromJSON (..), Object, Value (..), withObject, (.:), (.:?), (.!=))
 import Data.Aeson.Types   (Parser, typeMismatch)
-import Data.Char          (toLower)
+import Data.Char          (isDigit, toLower)
 import Data.List          (intercalate, isPrefixOf, sortOn)
 import Data.Maybe         (mapMaybe)
 import Data.Scientific    (isInteger, toRealFloat)
@@ -291,22 +291,51 @@ instance FromJSON Person where
 --   the intended failure mode, since a silently swallowed @\\emph@ would
 --   drop its argument's text.
 latexToHtml :: String -> String
-latexToHtml =
-      substAll "---" "&mdash;"
-    . substAll "--"  "&ndash;"
-    . substAll "$\\times$" "&times;"
-    . substAll "$\\delta$" "&delta;"
-    . substAll "$\\rightarrow$" "&rarr;"
-    -- Approximation, not a non-breaking space. Bare `~` is LaTeX's nbsp, so
-    -- "~10 crates" silently renders as "( 10 crates" and loses the "about".
-    . substAll "$\\sim$" "~"
-    . substAll "\\#" "#"
-    . substAll "{,}" ","
-    . substAll "~" "&nbsp;"
-    . rewriteCmd2 "href" (\u t -> "<a href=\"" ++ u ++ "\">" ++ t ++ "</a>")
-    . rewriteCmd1 "textbf" (\x -> "<strong>" ++ x ++ "</strong>")
-    . rewriteCmd1 "textit" (\x -> "<em>" ++ x ++ "</em>")
-    . rewriteCmd1 "texttt" (\x -> "<code>" ++ x ++ "</code>")
+latexToHtml s = restore (prose held)
+  where
+    -- An \\href's URL is held out of the substitutions, and its text is
+    -- converted on its own: a URL's @~@ or @--@ was rewritten as an entity
+    -- (audit 2026-12-08, H15). A held link is a private-use marker and its
+    -- number, which no substitution matches.
+    (held, links) = holdHrefs s
+    restore [] = []
+    restore ('\xE000' : rest)
+        | (digits, '\xE001' : after) <- span isDigit rest
+        , Just (u, t) <- lookup (read digits) (zip [0 :: Int ..] links)
+        = "<a href=\"" ++ u ++ "\">" ++ latexToHtml t ++ "</a>" ++ restore after
+    restore (c : cs) = c : restore cs
+    -- Applied right to left: "---" before "--", which had left "&ndash;-".
+    prose =
+          substAll "--"  "&ndash;"
+        . substAll "---" "&mdash;"
+        . substAll "$\\times$" "&times;"
+        . substAll "$\\delta$" "&delta;"
+        . substAll "$\\rightarrow$" "&rarr;"
+        -- Approximation, not a non-breaking space. Bare `~` is LaTeX's nbsp, so
+        -- "~10 crates" silently renders as "( 10 crates" and loses the "about".
+        . substAll "$\\sim$" "~"
+        . substAll "\\#" "#"
+        . substAll "{,}" ","
+        . substAll "~" "&nbsp;"
+        . rewriteCmd1 "textbf" (\x -> "<strong>" ++ x ++ "</strong>")
+        . rewriteCmd1 "textit" (\x -> "<em>" ++ x ++ "</em>")
+        . rewriteCmd1 "texttt" (\x -> "<code>" ++ x ++ "</code>")
+
+-- | Every @\\href{url}{text}@ replaced by a numbered marker, and the
+--   (url, text) pairs in order.
+holdHrefs :: String -> (String, [(String, String)])
+holdHrefs = go 0
+  where
+    marker = "\\href"
+    go :: Int -> String -> (String, [(String, String)])
+    go _ [] = ([], [])
+    go n str@(c : cs)
+        | marker `isPrefixOf` str
+        , Just (u, rest1) <- takeGroup (drop (length marker) str)
+        , Just (t, rest2) <- takeGroup rest1
+        = let (out, more) = go (n + 1) rest2
+          in ('\xE000' : show n ++ '\xE001' : out, (u, t) : more)
+        | otherwise = let (out, more) = go n cs in (c : out, more)
 
 -- | Escape, then convert. The one-step form every renderer should use.
 tex :: String -> String
@@ -341,19 +370,6 @@ rewriteCmd1 name f = go
         | marker `isPrefixOf` s
         , Just (arg, rest) <- takeGroup (drop (length marker) s)
         = f (go arg) ++ go rest
-        | otherwise = c : go cs
-
--- | Rewrite every @\\cmd{a}{b}@ with a function of both arguments.
-rewriteCmd2 :: String -> (String -> String -> String) -> String -> String
-rewriteCmd2 name f = go
-  where
-    marker = '\\' : name
-    go [] = []
-    go s@(c:cs)
-        | marker `isPrefixOf` s
-        , Just (a, rest1) <- takeGroup (drop (length marker) s)
-        , Just (b, rest2) <- takeGroup rest1
-        = f a (go b) ++ go rest2
         | otherwise = c : go cs
 
 -- ---------------------------------------------------------------------------

@@ -220,6 +220,25 @@ class InvariantTests(unittest.TestCase):
                         with self.subTest(fixture=name, element=tag):
                             self.assertEqual(len(node), arity[tag], formula)
 
+    def test_mathml_sizes_carry_a_unit(self) -> None:
+        # texmath wrote \big( as minsize="1.2", which MathML Core does not
+        # read: Firefox logged an error and drew it unsized (audit 2026-12-08,
+        # A07).
+        sizes = re.findall(r'(?:minsize|maxsize)="([^"]*)"', self.rendered["math"])
+        self.assertTrue(sizes, "the math fixture has no sized bracket")
+        for value in sizes:
+            with self.subTest(value=value):
+                self.assertRegex(value, r"^[\d.]+(em|ex|px|%)$")
+
+    def test_an_inlined_svg_carries_nothing_of_its_file(self) -> None:
+        # An XML declaration or DOCTYPE inside HTML, and matplotlib's global
+        # *{} rule, which set every SVG on the page (audit 2026-12-08, X12).
+        for name, out in self.rendered.items():
+            with self.subTest(fixture=name):
+                self.assertNotIn("<?xml", out)
+                self.assertNotIn("<!DOCTYPE svg", out)
+                self.assertNotRegex(out, r"<style[^>]*>\s*\*\s*\{")
+
     def test_nothing_is_left_unprocessed(self) -> None:
         for name, out in self.rendered.items():
             prose = CODE_RE.sub("", out)

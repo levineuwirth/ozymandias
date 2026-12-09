@@ -57,6 +57,7 @@ import           Config              (SiteConfig, switchOn)
 import           EngineFiles         (resolveFile)
 import qualified Filters.Archive     (annotateBlock)
 import qualified Filters.Links       (pdfViewerTarget)
+import           Utils               (keywordSlug)
 
 
 -- ---------------------------------------------------------------------------
@@ -609,7 +610,7 @@ keywordsBlocks paged ks =
   where
     keyword k
         | paged     = Link ("", ["bib-keyword"], []) [Str (T.pack k)]
-                           (T.pack ("/bibliography/" ++ k ++ "/"), "")
+                           (T.pack ("/bibliography/" ++ keywordSlug k ++ "/"), "")
         | otherwise = Span ("", ["bib-keyword"], []) [Str (T.pack k)]
 
 isCited :: Map Text Int -> Block -> Bool

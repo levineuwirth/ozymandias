@@ -46,6 +46,7 @@ one with: ![the "plate" in 'quotes', e.g. this one](plate.png).
 A decorative one, ![](plain.png){.decorative}, and one in a picture, ![](plate.png){.decorative}.
 
 As [](#fig-plate) shows, and as [the plate](#fig-plate) says in other words.
+A note names it too.^[As [](#fig-plate) shows, from the margin.]
 
 ![A credit, with [its source](https://example.org/plate).](plate.png)
 

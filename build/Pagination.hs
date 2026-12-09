@@ -58,6 +58,10 @@ blogPaginateRules section itemCtx baseCtx = do
             let ctx = listField "posts" itemCtx (return posts)
                    <> paginateContext paginate pageNum
                    <> constField "title" (sectionLandingTitle section)
+                   -- As the other sections' landings have (C01): left to
+                   -- siteCtx, the description was the first post's opening
+                   -- paragraph (audit 2026-12-08, O10).
+                   <> constField "description" "Every post published here, newest first."
                    <> baseCtx
             makeItem ""
                 >>= inDefault "templates/blog-index.html" ctx

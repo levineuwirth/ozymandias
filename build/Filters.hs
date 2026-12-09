@@ -52,9 +52,12 @@ applyAll cfg numberFigures srcDir initials doc = do
     sourceRefsDone <- if switchOn cfg "source-refs" then SourceRefs.apply cfg imagesDone
                                                      else pure (SourceRefs.plain imagesDone)
     Dropcaps.apply initials
-        . (if numberFigures then FigureRefs.apply else id)
         . Aftermatter.apply (switchOn cfg "new")
         . Sidenotes.apply
+        -- Before Sidenotes, which writes each note out as HTML: a figure
+        -- reference in a note was then no longer a link to resolve, and
+        -- stood as an empty <a> (audit 2026-12-08, H13).
+        . (if numberFigures then FigureRefs.apply else id)
         . Typography.apply
         . Links.apply cfg
         . on "code-refs" CodeRefs.apply

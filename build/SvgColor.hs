@@ -1,11 +1,22 @@
 {-# LANGUAGE GHC2021 #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | Pure black in inlined SVG becomes @currentColor@, so a score page, a
---   figure or a frontmatter mark follows the text colour of the theme.
-module SvgColor (blackToCurrentColor) where
+--   figure or a frontmatter mark follows the text colour of the theme; and
+--   an SVG file made fit to stand inside an HTML page.
+module SvgColor (blackToCurrentColor, inlineSvg) where
 
 import           Data.Char (isAlphaNum, isHexDigit, isSpace)
 import qualified Data.Text as T
+
+-- | An SVG file as an element of an HTML page: what stands before its
+--   @\<svg\>@ (an XML declaration, a DOCTYPE, a generator's comment)
+--   belongs to a file and is no HTML; matplotlib's and Lilypond's figures
+--   carried it into the page (audit 2026-12-08, X12). Text with no @\<svg@
+--   is returned as it is.
+inlineSvg :: T.Text -> T.Text
+inlineSvg t = case T.breakOn "<svg" t of
+    (_, rest) | not (T.null rest) -> rest
+    _                             -> t
 
 -- | Replace pure-black fill/stroke values with @currentColor@ so the embedded
 --   SVG inherits the CSS text colour in both light and dark modes.

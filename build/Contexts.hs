@@ -2,6 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Contexts
     ( siteCtx
+    , historyDates
     , essayCtx
     , postCtx
     , pageCtx
@@ -95,7 +96,7 @@ import Config       (SiteConfig (..), loadConfig, tagDisplayName, identityOver, 
                      scriptContext, switchContext, bundleContext, switchOn)
 import PandocOptions (withMath)
 import           DerivedImages (pairedWithC)
-import Utils        (authorUrl, canonicalUrlPath, confidencePercent, escapeHtml, formatIso, formatWriterly, isoDate, isProvedConfidence, itemAuthors, itemCredit, metadataFlag, metadataKeywords, parseIsoDate, trim, trustScore, writerlyDate)
+import Utils        (authorUrl, canonicalUrlPath, confidencePercent, escapeHtml, formatIso, formatWriterly, isoDate, isProvedConfidence, itemAuthors, itemCredit, keywordSlug, metadataFlag, metadataKeywords, parseIsoDate, trim, trustScore, writerlyDate)
 
 -- ---------------------------------------------------------------------------
 -- Affiliation field
@@ -302,10 +303,10 @@ keywordLinksField fieldName = listFieldWith fieldName ctx $ \item -> do
         else return (map toItem kws)
   where
     toItem k = Item (fromFilePath (k ++ "/index.html")) k
-    ctx = field "kw-name" (return . itemBody)
+    ctx = field "kw-name" (return . escapeHtml . itemBody)
        <> field "kw-url"  (\i -> do
               paged <- (`switchOn` "bibliography-index") <$> loadConfig
-              if paged then return ("/bibliography/" ++ itemBody i ++ "/")
+              if paged then return ("/bibliography/" ++ keywordSlug (itemBody i) ++ "/")
                        else noResult "no keyword pages")
 
 -- ---------------------------------------------------------------------------
@@ -355,6 +356,7 @@ abstractField = field "abstract" $ \item -> do
     meta <- getMetadata (itemIdentifier item)
     case lookupString "abstract" meta of
         Nothing -> noResult "no abstract"
+        Just src | all isSpace src -> noResult "a blank abstract"
         Just src -> do
             opts <- metadataReaderOpts
             let pandocResult = runPure $ do
@@ -575,12 +577,13 @@ firstParagraphText html =
         -- "<p>" or "<p class=…>", but not "<pre>" or "<param>".
         -- 'breakOnAfter' already consumes the ">" it matched, so the
         -- attribute branch must not drop another character.
-        rest <- case afterOpen of
-                    ('>' : r)         -> Just r
-                    c : _ | isSpace c -> breakOnAfter ">" afterOpen
-                    _                 -> Nothing
-        let (body, after) = breakOnList "</p>" rest
-        return (body, after)
+        case afterOpen of
+            ('>' : r)         -> Just (breakOnList "</p>" r)
+            c : _ | isSpace c -> breakOnList "</p>" <$> breakOnAfter ">" afterOpen
+            -- Another element whose name begins with p: look past it. This
+            -- gave up, so a page that opened with a <picture> or a <pre> had
+            -- no description (audit 2026-12-08, H18).
+            _                 -> nextParagraph afterOpen
 
     -- Drop <span class="math …">…</span> runs wholesale.
     dropMath s = case breakOnList "class=\"math" s of
@@ -727,6 +730,7 @@ summaryField = field "summary" $ \item -> do
     meta <- getMetadata (itemIdentifier item)
     case lookupString "summary" meta of
         Nothing -> noResult "no summary"
+        Just src | all isSpace src -> noResult "a blank summary"
         Just src -> do
             opts <- metadataReaderOpts
             let pandocResult = runPure $ do
@@ -791,7 +795,20 @@ siteCtx = identityOver $
     <> monogramSvgField
     <> hasMonogramField
     <> standingField
-    <> defaultContext
+    <> blankAsAbsent ["subtitle", "abstract", "summary"] defaultContext
+
+-- | A context with the front-matter keys a template shows as their own
+--   element when set ($if(subtitle)$) read as absent when only blank:
+--   @subtitle: ""@ gave an empty paragraph (audit 2026-12-08, C09). The
+--   abstract's and the summary's own fields decline a blank one, and this
+--   keeps 'defaultContext' from serving it after them.
+blankAsAbsent :: [String] -> Context a -> Context a
+blankAsAbsent keys (Context inner) = Context $ \key args item -> do
+    value <- if key `elem` keys then getMetadataField (itemIdentifier item) key
+                                else return Nothing
+    case value of
+        Just v | all isSpace v -> noResult (key ++ " is blank")
+        _                      -> inner key args item
 
 -- ---------------------------------------------------------------------------
 -- Helper: load a named snapshot as a context field
@@ -1082,14 +1099,19 @@ createdUTCMaybe ident = do
         -- component (a dated file name).
         named = any (\c -> isJust (parseIsoDate (take 10 c) :: Maybe UTCTime))
                     (splitDirectories (toFilePath ident))
-        history = case KM.lookup "history" meta of
-            Just (Array v) -> mapMaybe entryDate (V.toList v)
-            _              -> []
-        entryDate (Object o) | Just (String t) <- KM.lookup "date" o = parseIsoDate (T.unpack t)
-        entryDate _ = Nothing
+        history = historyDates meta
     if dated || named
         then Just <$> getItemUTC defaultTimeLocale ident
         else return (if null history then Nothing else Just (minimum history))
+
+-- | The dates of a page's @history:@ entries, as written.
+historyDates :: Metadata -> [UTCTime]
+historyDates meta = case KM.lookup "history" meta of
+    Just (Array v) -> mapMaybe entryDate (V.toList v)
+    _              -> []
+  where
+    entryDate (Object o) | Just (String t) <- KM.lookup "date" o = parseIsoDate (T.unpack t)
+    entryDate _ = Nothing
 
 -- | @$date-display$@ — the date shown next to an item in list renderings.
 --   Most-recent revision date if the item has a 'revised:' entry, else
@@ -2401,7 +2423,10 @@ photographyCtx =
     <> authorLinksField
     <> affiliationField
     <> dateField "date"     writerlyDate
-    <> dateField "date-iso" isoDate
+    -- date-iso is revisionDateFields', the ISO form of date-display that
+    -- a card shows beside it; a creation-date field ahead of it shadowed it,
+    -- so a revised photograph's <time> gave one date and said another
+    -- (audit 2026-12-08, H12).
     <> revisionDateFields
     <> siteCtx
   where

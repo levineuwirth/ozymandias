@@ -38,7 +38,6 @@ import qualified Data.Text              as T
 import           Data.Time              (diffDays, getCurrentTime, utctDay)
 import qualified Data.Aeson             as A
 import           Data.Aeson             ((.:), (.:?))
-import qualified Data.ByteString.Lazy.Char8 as LBS
 import qualified Data.Yaml              as Y
 import           System.Directory       (doesDirectoryExist, doesFileExist,
                                          listDirectory)
@@ -47,7 +46,7 @@ import           System.IO              (hPutStrLn, readFile', stderr)
 import           System.IO.Unsafe       (unsafePerformIO)
 import           System.Process         (readProcess)
 import           Hakyll
-import Utils (formatBytes, inDefault, median, parseIsoDate)
+import Utils (formatBytes, inDefault, jsonText, median, parseIsoDate)
 import           Contexts               (siteCtx)
 import           Backlinks              (referencedByField, backlinkMathField)
 import           SimilarLinks           (similarLinksField)
@@ -392,7 +391,7 @@ archiveMetaRule entries =
                       , Map.singleton ("status" :: String)
                                       (statusName (aeStatus e)) )
                     | e <- entries ]
-            makeItem (LBS.unpack (A.encode metaMap))
+            makeItem (jsonText metaMap)
 
 -- | One @/archive/<slug>/@ page.
 archiveEntryRule :: ArchiveEntry -> Rules ()

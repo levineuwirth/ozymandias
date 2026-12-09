@@ -933,6 +933,124 @@ class FixtureBuilds(unittest.TestCase):
         # yaml-source/ and content/cv.md are still there.
         switch_checks.vita_off(self.turned_off("vita"))
 
+    def test_the_cv_s_latex_keeps_its_dashes_and_its_links_urls(self):
+        # "---" ran after "--" and came out "&ndash;-", and a link's URL went
+        # through the substitutions with its text: a "~" in it became
+        # "&nbsp;" (audit 2026-12-08, H15).
+        data = (FIXTURE / "yaml-source/data/education.yml").read_text(encoding="utf-8")
+        degree = r"B.A., Examples---with \href{https://example.org/~a--b}{the~list--two}"
+        changed = data.replace("degree: B.A., Examples", f"degree: '{degree}'")
+        self.assertNotEqual(changed, data)
+        site = self.rebuilt("vita-latex", lambda config: config, {"yaml-source/data/education.yml": changed})
+        html = switch_checks.text(site, "cv.html")
+        self.assertIn('B.A., Examples&mdash;with <a href="https://example.org/~a--b">the&nbsp;list&ndash;two</a>', html)
+
+    def test_a_non_ascii_page_and_a_spaced_keyword_keep_their_names(self):
+        # random-pages.json and epistemic-meta.json unpacked Aeson's bytes, so
+        # "café" came out "cafÃ©"; a keyword went into its page's path as
+        # written, spaces and capitals (audit 2026-12-08, H16).
+        essay = ("---\ntitle: Café Keys\ndate: 2026-03-22\ntags: [notes]\n"
+                 "keywords: [Graph Theory]\nstatus: Working\n---\n\nA page with a keyword.\n")
+        site = self.rebuilt("utf8-keywords", lambda config: config, {"content/essays/café-keys.md": essay})
+        out = site / "_site"
+        self.assertIn("/essays/café-keys.html", json.loads((out / "random-pages.json").read_text(encoding="utf-8")))
+        self.assertIn("/essays/café-keys.html", json.loads((out / "data/epistemic-meta.json").read_text(encoding="utf-8")))
+        self.assertTrue((out / "bibliography/graph-theory/index.html").is_file())
+        self.assertFalse((out / "bibliography/Graph Theory").exists())
+        self.assertRegex(switch_checks.text(site, "essays/café-keys.html"),
+                         r'<a class="meta-keyword" href="(\.\./)*/?bibliography/graph-theory/">Graph Theory</a>')
+
+    def test_a_page_that_opens_with_code_is_described_by_its_first_paragraph(self):
+        # The description's search for a <p> stopped at the first <pre>
+        # (or <picture>, <path>), and such a page had none (audit
+        # 2026-12-08, H18).
+        essay = ("---\ntitle: Code First\ndate: 2026-03-23\ntags: [notes]\n---\n\n"
+                 "```\nx = 1\n```\n\nThe prose after the code, which the description quotes.\n")
+        site = self.rebuilt("code-first", lambda config: config, {"content/essays/code-first.md": essay})
+        self.assertIn('<meta name="description" content="The prose after the code, which the description quotes.">',
+                      switch_checks.text(site, "essays/code-first.html"))
+
+    def test_a_blank_subtitle_or_abstract_is_no_subtitle_or_abstract(self):
+        # subtitle: "" gave an empty <p class="essay-subtitle"> (audit
+        # 2026-12-08, C09), and abstract: "" an empty abstract row.
+        essay = ('---\ntitle: Blank Fields\nsubtitle: ""\nabstract: "  "\ndate: 2026-03-24\n'
+                 'tags: [notes]\n---\n\nThe body, and the only prose here.\n')
+        site = self.rebuilt("blank-fields", lambda config: config, {"content/essays/blank-fields.md": essay})
+        html = switch_checks.text(site, "essays/blank-fields.html")
+        self.assertNotIn('class="essay-subtitle"', html)
+        self.assertNotIn("meta-description", html)
+
+    def test_a_poets_page_does_not_give_the_poems_date_as_its_lastmod(self):
+        # A reprinted poem's date: is the poem's (1609), and the sitemap gave
+        # it as the page's last change; it gives the newest history: date,
+        # or none (audit 2026-12-08, X14).
+        poem = "---\ntitle: {t}\ndate: 1609-05-20\npoet: A Poet\nlicense: Public domain\ntags: [poetry]\n{h}---\n\nA line.\n"
+        site = self.rebuilt("poet-lastmod", lambda config: config, {
+            "content/poetry/kept.md": poem.format(t="Kept", h='history:\n  - date: "2026-03-17"\n  - date: "2026-05-01"\n'),
+            "content/poetry/bare.md": poem.format(t="Bare", h="")})
+        sitemap = (site / "_site/sitemap.xml").read_text(encoding="utf-8")
+        rows = dict(re.findall(r"<loc>[^<]*/poetry/(\w+)\.html</loc>\s*(?:<lastmod>([^<]*)</lastmod>)?", sitemap))
+        self.assertEqual(rows.get("kept"), "2026-05-01")
+        self.assertIn("bare", rows)
+        self.assertEqual(rows["bare"], "")
+        self.assertNotIn("1609", sitemap)
+
+    def test_an_essays_own_bibliography_is_read_and_a_withheld_drafts_is_not(self):
+        # /bibliography/ reads each published essay's .bib beside it (H09);
+        # a draft's is listed while the rules run, before its rules are
+        # withheld, and a keyword page reads every entry it is given: the
+        # draft's keywords had pages (review of H09). A keyword page's
+        # name is escaped as the links to it are (H16).
+        entry = "@article{{{key},\n  author = {{Example, Author}},\n  title = {{{title}}},\n" \
+                "  journal = {{Probe}},\n  year = {{2026}},\n  keywords = {{{kw}}}\n}}\n"
+        page = "---\ntitle: {title}\ndate: 2026-03-25\ntags: [notes]\n{extra}---\n\nA body.\n"
+        site = self.rebuilt("colocated-bibs", lambda config: config, {
+            "content/essays/open/index.md": page.format(title="Open", extra=""),
+            "content/essays/open/refs.bib": entry.format(key="open2026", title="Read", kw="Proofs & Refutations"),
+            "content/essays/held/index.md": page.format(title="Held", extra="draft: true\n"),
+            "content/essays/held/refs.bib": entry.format(key="held2026", title="Withheld", kw="Withheld Topic")})
+        out = site / "_site"
+        keyword = out / "bibliography/proofs-refutations/index.html"
+        self.assertTrue(keyword.is_file())
+        html = keyword.read_text(encoding="utf-8")
+        self.assertIn("Proofs &amp; Refutations", html)
+        self.assertNotIn("Proofs & Refutations", html)
+        self.assertFalse((out / "bibliography/withheld-topic").exists())
+        for built in (out / "bibliography").rglob("*.html"):
+            with self.subTest(page=str(built.relative_to(out))):
+                self.assertNotIn("held2026", built.read_text(encoding="utf-8"))
+
+    def test_keywords_one_slug_apart_stop_only_a_site_that_makes_their_pages(self):
+        # Two keywords with one address fail the build where the pages are
+        # made; with bibliography-index off there are none to collide
+        # (review of H16).
+        page = "---\ntitle: {t}\ndate: 2026-03-26\ntags: [notes]\nkeywords: [{k}]\n---\n\nA body.\n"
+        files = {"content/essays/kw-a.md": page.format(t="A", k="Graph Theory"),
+                 "content/essays/kw-b.md": page.format(t="B", k="graph-theory")}
+        off = lambda config: fixture_variants.switched(config, fixture_variants.settle(
+            dict(config["switches"], **{"bibliography-index": False}), fixture_variants.registry()))
+        self.rebuilt("slug-collision-off", off, files)   # builds
+        with self.assertRaises(AssertionError) as failed:
+            self.rebuilt("slug-collision-on", lambda config: config, files)
+        self.assertIn("have one bibliography address", str(failed.exception))
+
+    def test_a_backlink_shows_its_sources_title_as_the_source_does(self):
+        # The title is HTML, as every template emits it; the backlink
+        # escaped it, and a reader saw "&lt;em&gt;" (audit 2026-12-08, H08).
+        # Backlinks come from make build's first pass: footer-data, then
+        # the build again, as make build's stage 2.
+        linking = ("---\ntitle: \"Legacy of <em>Notes</em>\"\ndate: 2026-03-27\ntags: [notes]\n---\n\n"
+                   "A page that links [the long essay](/essays/long/) from its body.\n")
+        site = self.rebuilt("backlink-title", lambda config: config, {"content/essays/legacy.md": linking})
+        env = script_env(SITE_ENV="production", SITE_ROOT=str(site), SITE_BINARY=str(site_binary()))
+        for step in (["footer-data"], ["build"]):
+            done = subprocess.run([str(site_binary()), *step], cwd=site, env=env,
+                                  capture_output=True, text=True, timeout=600)
+            self.assertEqual(done.returncode, 0, done.stdout[-2000:] + done.stderr)
+        html = switch_checks.text(site, "essays/long/index.html")
+        sources = re.findall(r'<a class="backlink-source" href="[^"]*legacy[^"]*">(.*?)</a>', html, re.S)
+        self.assertEqual(sources, ["Legacy of <em>Notes</em>"])
+
     def test_a_site_that_turns_commonplace_off_has_an_ordinary_page(self):
         site = self.turned_off("commonplace")
         self.assertTrue((site / "_site/commonplace.html").is_file(), "content/commonplace.md was not built")
@@ -1005,6 +1123,21 @@ class FixtureBuilds(unittest.TestCase):
         # The full build's essay draws both its marks, the divider's and
         # its aftermatter's, without a link.
         switch_checks.new_off(self.turned_off("new"))
+
+    def test_the_catalog_links_each_work_by_its_address(self):
+        # Not by its file: /music/ linked …/index.html (audit 2026-12-08, M09).
+        html = (self.sites["full"] / "_site/music/index.html").read_text(encoding="utf-8")
+        links = re.findall(r'class="(?:shelf-spine|shelf-faceout|cat-work-row)" href="([^"]+)"', html)
+        self.assertTrue(links)
+        for href in links:
+            with self.subTest(href=href):
+                self.assertTrue(href.endswith("/"), href)
+
+    def test_the_blog_s_landing_describes_itself_not_its_first_post(self):
+        # Left to siteCtx's fallback, its description was the newest post's
+        # opening paragraph (audit 2026-12-08, O10).
+        html = switch_checks.text(self.sites["full"], "blog/index.html")
+        self.assertIn('<meta name="description" content="Every post published here, newest first.">', html)
 
     def test_a_site_that_turns_music_off_keeps_none_of_it(self):
         # Its works still in content/music/: no work, reader or score of

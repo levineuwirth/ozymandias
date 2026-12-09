@@ -46,7 +46,7 @@ import           Control.Exception      (IOException, catch)
 import           Data.Maybe             (fromMaybe)
 import qualified Data.Text              as T
 import           System.Directory       (doesFileExist)
-import           SvgColor               (blackToCurrentColor)
+import           SvgColor               (blackToCurrentColor, inlineSvg)
 import           System.Environment     (getEnvironment, lookupEnv)
 import           System.Exit            (ExitCode (..))
 import           System.FilePath        (searchPathSeparator, takeDirectory, (</>))
@@ -90,7 +90,8 @@ transformBlock rOpts baseDir blk@(Div (divId, cls, attrs) _)
                     token   = idToken (attr "script" attrs)
                 in  return $ RawBlock (Format "html")
                         (staticFigureHtml divId
-                             (namespaceIds token (blackToCurrentColor out)) caption)
+                             (scopeMatplotlibStyle (namespaceIds token (blackToCurrentColor (inlineSvg out))))
+                             caption)
     | "visualization" `elem` cls = do
         result <- runScript baseDir attrs
         case result of
@@ -292,6 +293,13 @@ escScriptTag = T.replace "</" "\\u003c/"
 --   @fig_decomp@ is 855 units across and its 10-unit tick labels came out at
 --   roughly 4px on a 375px phone, against a legible floor near 10px. The
 --   wrapper lets a figure keep a readable size and pan sideways instead.
+-- | matplotlib's one style rule, @*{stroke-linejoin: round; stroke-linecap:
+--   butt}@, set the joins and caps of every SVG on the page once inlined
+--   (the masthead's, a mark's, an initial's): it is kept to the figures
+--   (audit 2026-12-08, X12).
+scopeMatplotlibStyle :: T.Text -> T.Text
+scopeMatplotlibStyle = T.replace "<style type=\"text/css\">*{" "<style type=\"text/css\">.viz-figure svg *{"
+
 staticFigureHtml :: T.Text -> T.Text -> T.Text -> T.Text
 staticFigureHtml figId svgContent figcaption = T.concat
     [ "<figure", idAttr figId, " class=\"viz-figure\">"

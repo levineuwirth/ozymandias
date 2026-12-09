@@ -14,3 +14,5 @@ $$\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$$
 Function names take a thin space after their scripts, never inside them:
 $-\log_2 Q(x)$, $\sqrt{\log_2 n}$, $n \log n$, $\max_{x} f(x)$ and
 $\sin^2 \theta$, but $\log(n)$, and $\frac{\log n}{\log \log n}$.
+
+Sized brackets: $\big( x \big)$ and $\Bigl[ y \Bigr]$.

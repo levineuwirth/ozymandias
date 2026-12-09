@@ -21,7 +21,7 @@ import qualified Data.Text.IO           as TIO
 import           System.Directory       (doesFileExist)
 import           System.FilePath        ((</>))
 import           System.IO              (hPutStrLn, stderr)
-import           SvgColor               (blackToCurrentColor)
+import           SvgColor               (blackToCurrentColor, inlineSvg)
 import           Text.Pandoc.Definition
 import           Text.Pandoc.Walk       (walkM)
 import qualified Utils                  as U
@@ -57,7 +57,7 @@ inlineScore baseDir (Div (_, cls, attrs) blocks)
                                     "[Score] read error on " ++ fullPath ++ ": " ++ show e
                                 return (errorBlock mName ("Could not read score: " <> path))
                             Right svgRaw -> do
-                                let html = buildHtml mName mCaption (blackToCurrentColor svgRaw)
+                                let html = buildHtml mName mCaption (blackToCurrentColor (inlineSvg svgRaw))
                                 return $ RawBlock (Format "html") html
 inlineScore _ block = return block
 

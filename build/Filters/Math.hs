@@ -55,7 +55,7 @@ render t tex = "<span class=\"math " <> kind <> "\">" <> body <> "</span>"
     kind = case t of { DisplayMath -> "display"; InlineMath -> "inline" }
     dt   = case t of { DisplayMath -> DisplayBlock; InlineMath -> DisplayInline }
     body = case readTeX (compat tex) of
-        Right exps -> T.pack (ppcElement config (annotate tex (spaceOperators (writeMathML dt exps))))
+        Right exps -> T.pack (ppcElement config (annotate tex (sizeUnits (spaceOperators (writeMathML dt exps)))))
         Left _     -> escape tex
     config = useShortEmptyTags (const False) defaultConfigPP
 
@@ -117,6 +117,20 @@ spaceOperators e
         [i, o] -> name i == "mi" && name o == "mo" && strContent o == "\x2061"
         _      -> False
     opensBracket n = name n == "mo" && findAttr (unqual "form") n == Just "prefix"
+
+-- | An @\<mo\>@'s @minsize@ and @maxsize@ in ems. texmath writes a bare
+--   number (@\\big(@ as @minsize="1.2"@), which MathML 3 read as a multiple
+--   of the operator's size and MathML Core, what browsers now implement,
+--   does not read at all: Firefox logged an error for each and drew the
+--   bracket unsized (audit 2026-12-08, A07). An em is the size TeX means.
+sizeUnits :: Element -> Element
+sizeUnits e = e { elAttribs = map unit (elAttribs e)
+                , elContent = [ case c of { Elem x -> Elem (sizeUnits x); _ -> c } | c <- elContent e ] }
+  where
+    unit a@(Attr k v)
+        | qName k `elem` ["minsize", "maxsize"], bare v = Attr k (v ++ "em")
+        | otherwise = a
+    bare v = not (null v) && all (`elem` ("0123456789." :: String)) v
 
 -- | TeX that texmath does not read, as TeX it does.
 compat :: Text -> Text

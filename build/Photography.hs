@@ -37,8 +37,6 @@ import qualified Data.Aeson             as Aeson
 import           Data.Aeson             (Value (..), (.=))
 import qualified Data.Aeson.Key         as Key
 import qualified Data.Aeson.KeyMap      as KM
-import qualified Data.Text.Lazy             as TL
-import qualified Data.Text.Lazy.Encoding    as TLE
 import qualified Data.Vector            as V
 import qualified Data.Scientific        as Sci
 import           Hakyll
@@ -49,7 +47,7 @@ import           Contexts               (feedTitleField, photographyCtx, pageCtx
                                          recentFirstByDisplay, feedBody, feedMetaFields,
                                          photoVariantName)
 import qualified Patterns               as P
-import           Utils                  (canonicalUrlPath, exposureISO, formatBytes, inDefault, stripPrefixRoute)
+import           Utils                  (canonicalUrlPath, exposureISO, formatBytes, inDefault, jsonText, stripPrefixRoute)
 
 -- ---------------------------------------------------------------------------
 -- Rules
@@ -567,13 +565,8 @@ photographyMapDataRule =
             photos <- loadAll (P.allPhotoEntries .&&. hasNoVersion)
                         :: Compiler [Item String]
             pins   <- mapMaybe id <$> mapM buildPin photos
-            -- LBS.unpack truncates each UTF-8 byte to a Char (Latin-1
-            -- mode), and Hakyll then re-encodes the String to UTF-8 on
-            -- write — producing double-encoded mojibake for any non-
-            -- ASCII title (em-dashes, accents, etc.). Decoding through
-            -- Text gives Hakyll a String of Unicode code points it can
-            -- re-encode cleanly.
-            makeItem $ TL.unpack $ TLE.decodeUtf8 $ Aeson.encode pins
+            -- Through Text ('jsonText'): Hakyll writes the String as UTF-8.
+            makeItem $ jsonText pins
 
 -- ---------------------------------------------------------------------------
 -- Photograph data
@@ -596,9 +589,7 @@ photographyDataRule =
             entries <- recentFirstByDisplay
                    =<< loadAll (P.allPhotoEntries .&&. hasNoVersion)
             objects <- mapM photoData entries
-            -- Through Text, as map.json is: Hakyll writes the String as UTF-8.
-            makeItem $ TL.unpack $ TLE.decodeUtf8 $ Aeson.encode $
-                Aeson.object ["photos" .= objects]
+            makeItem $ jsonText $ Aeson.object ["photos" .= objects]
 
 -- | One entry's object: @kind@ (photo or series), each of
 --   'photoDataFields' it has, as a string, each of 'photoDataLists' as an

@@ -571,14 +571,17 @@ fragmentLabel frag =
 -- it.
 --
 -- 'blSentence' / 'blParagraph' are already HTML fragments from the Pandoc
--- writer, so they are emitted unescaped.
+-- writer, so they are emitted unescaped. So is 'blTitle', the front
+-- matter's title as written, which every template emits as HTML: a
+-- title's @\<em\>@ is italic in the page's heading and on its cards, and
+-- escaping it here showed the reader @&lt;em&gt;@ (audit 2026-12-08, H08).
 renderBacklinkItem :: [BacklinkSource] -> String
 renderBacklinkItem [] = ""
 renderBacklinkItem (bl : rest) =
     "<li class=\"backlink-item\">"
     ++ "<a class=\"backlink-source\" href=\""
     ++ escapeHtml (blUrl bl) ++ "\">"
-    ++ escapeHtml (blTitle bl) ++ "</a>"
+    ++ blTitle bl ++ "</a>"
     ++ renderQuote bl
     ++ moreMentions
     ++ "</li>\n"

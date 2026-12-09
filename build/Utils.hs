@@ -51,6 +51,8 @@ module Utils
     , isDevBuild
     , outputDirFor
     , cacheDirFor
+    , jsonText
+    , keywordSlug
     ) where
 
 import           Data.Char (isAlphaNum, isSpace, toLower)
@@ -65,6 +67,8 @@ import qualified Data.Aeson as A
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Encoding as TLE
 import qualified Data.Yaml as Y
 import           Hakyll (Compiler, Context, Identifier, Item, Metadata, Routes, bodyField,
                          customRoute, fromFilePath, itemBody, listFieldWith, load, loadAndApplyTemplate,
@@ -474,3 +478,22 @@ relativizePage item = do
     return $ case route of
         Nothing -> item
         Just r  -> fmap (relativizeUrlsWith (toSiteRoot r)) item
+
+-- | A value as JSON, for an item's body: Aeson's UTF-8 bytes decoded to
+--   the characters Hakyll writes back out as UTF-8. Unpacking the bytes
+--   (@LBS.unpack@) made each byte a character, so a non-ASCII title or
+--   path was written double-encoded ("cafÃ©"; audit 2026-12-08, H16).
+jsonText :: A.ToJSON a => a -> String
+jsonText = TL.unpack . TLE.decodeUtf8 . A.encode
+
+-- | A keyword's address under @/bibliography/@: lower case, a hyphen for
+--   each run of spaces, letters, digits and hyphens kept. The keyword as
+--   written went into the path, so "Graph Theory" was a page at
+--   @bibliography/Graph Theory/@ (audit 2026-12-08, H16). Shared by the
+--   page's rule and every link to it, so they cannot disagree.
+keywordSlug :: String -> String
+keywordSlug = go . filter (\c -> isAlphaNum c || isSpace c || c == '-') . map toLower . trim
+  where
+    go [] = []
+    go s@(c : _) | isSpace c = '-' : go (dropWhile isSpace s)
+    go (c : cs) = c : go cs

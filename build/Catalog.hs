@@ -25,7 +25,7 @@ import System.FilePath (takeDirectory, (</>))
 import Data.Time.Calendar (Day)
 import Data.Time.Format   (defaultTimeLocale, parseTimeM)
 import Hakyll hiding (escapeHtml)
-import Utils    (escapeHtml, formatIso, isoDate, isSafeUrl, writerlyDate)
+import Utils    (canonicalUrlPath, escapeHtml, formatIso, isoDate, isSafeUrl, writerlyDate)
 import Contexts (durationPrimes, scorePageList, scoreThumb, siteCtx, svgAspect)
 
 -- ---------------------------------------------------------------------------
@@ -143,8 +143,10 @@ parseCatalogEntry item = do
     case mRoute of
         Nothing -> return Nothing
         Just r  -> do
-            let url    = "/" ++ r
-                slugDir = takeDirectory url
+            -- The page's canonical address, not its file: the links ended in
+            -- index.html (audit 2026-12-08, M09).
+            let url    = canonicalUrlPath r
+                slugDir = takeDirectory ("/" ++ r)
                 year   = parseScalar "year" meta
                 -- Fold unknown categories into the canonical "other"
                 -- bucket here: two distinct unknown values share a rank

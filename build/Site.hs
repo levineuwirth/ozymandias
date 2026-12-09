@@ -5,9 +5,10 @@ module Site (rules, siteConfiguration, siteConfigurationFor, refusedPath) where
 import Control.Monad (forM, forM_, unless, void, when)
 import Control.Monad.Except (catchError)
 import Data.Char     (isSpace, toUpper)
-import Data.List     (groupBy, isInfixOf, isPrefixOf, isSuffixOf, nub, sort, sortBy)
+import Data.List     (groupBy, isInfixOf, isPrefixOf, isSuffixOf, nub, nubBy, sort, sortBy)
+import qualified Data.Function as F
 import Data.Map.Strict (Map)
-import Data.Maybe    (catMaybes, fromMaybe, isNothing, listToMaybe, mapMaybe)
+import Data.Maybe    (catMaybes, fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Ord      (Down (..), comparing)
 import Data.Set      (Set)
 import qualified Data.Set as Set
@@ -15,12 +16,10 @@ import BlogImages (imageInputs, referencedFiles)
 import DerivedImages (pairingStates)
 import Hakyll.Core.Compiler.Internal (compilerTellDependencies)
 import qualified Data.Text as T
-import System.Directory (listDirectory)
+import System.Directory (canonicalizePath, doesDirectoryExist, listDirectory)
 import System.FilePath (splitDirectories, takeDirectory, takeFileName, takeExtension,
                         dropExtension, (</>))
 import Text.Read     (readMaybe)
-import qualified Data.Aeson as Aeson
-import qualified Data.ByteString.Lazy.Char8 as LBS
 import qualified Data.Map.Strict as Map
 import Hakyll hiding (escapeHtml)
 import Config     (SiteConfig (..), FeedSpec (..), FeedSection (..), LibraryConfig (..), Section (..),
@@ -41,7 +40,7 @@ import Commonplace  (commonplaceCtx)
 import EngineFiles  (engineTwins, readThemes, siteRelative, staticImageDimensions, staticRules, templateRules)
 import Now          (nowCtx, nowLastUpdated)
 import Vita         (vitaCtx, projectsCtx, languagesField)
-import Contexts   (feedTitleField, siteCtx, essayCtx, postCtx, pageCtx, poetryCtx, fictionCtx, compositionCtx,
+import Contexts   (feedTitleField, historyDates, siteCtx, essayCtx, postCtx, pageCtx, poetryCtx, fictionCtx, compositionCtx,
                    contentKindField, declaresScore, recentFirstByDisplay, revisionDateFields,
                    tagLinksFieldExcludingTopSegment,
                    canonicalUrlPath, feedBodyField, feedMetaFields, identifierDisplayUTC)
@@ -57,7 +56,7 @@ import Scholar    (scholarFields, scholarlyPapers, scholarPdfRules)
 import Sequences  (collapseSequences, sequenceFields, sequenceOrder)
 import Sections   (contentPageRoute, contentRoute, listedSection, sectionLanding, sectionOfRoute, tagPageUrl)
 import Stats      (statsRules)
-import Utils      (applySiteFrame, cacheDirFor, confidencePercent, escapeHtml, formatIso, inDefault,
+import Utils      (applySiteFrame, cacheDirFor, confidencePercent, escapeHtml, formatIso, inDefault, jsonText, keywordSlug,
                    relativizePage,
                    isDevBuild, metadataFlag, metadataKeywords, outputDirFor, stripPrefixRoute,
                    trustScore)
@@ -1222,9 +1221,23 @@ rules = do
     --     fiction + music-composition pages
     -- The union drives which @/bibliography/\<kw\>/@ pages get generated;
     -- keywords with no referents anywhere are not synthesized into pages.
+    --   The .bib files: data/'s, when there is a data/ (a minimal site
+    --   has none, and listing it failed the build), and each published
+    --   essay's own, beside it (named by its front matter's bibliography:),
+    --   whose works were missing from /bibliography/ (audit 2026-12-08,
+    --   H09). A file reached both ways (a site's data/ link to an essay's
+    --   bibliography) is read once, by data/'s name.
+    --   A withheld draft's is left out: these are listed while the rules
+    --   run, before 'Drafts.withoutUnpublished' takes its rules away, and
+    --   a keyword page reads every entry of every file read here.
+    colocatedBibIds <- getMatches (withheldAssetsOut "content/essays/**/*.bib")
     bibFilePaths <- preprocess $ do
-        files <- listDirectory "data"
-        return $ sort [ "data" </> f | f <- files, takeExtension f == ".bib" ]
+        hasData <- doesDirectoryExist "data"
+        files   <- if hasData then listDirectory "data" else return []
+        let named = sort [ "data" </> f | f <- files, takeExtension f == ".bib" ]
+                    ++ sort (map toFilePath colocatedBibIds)
+        resolved <- mapM canonicalizePath named
+        return (map fst (nubBy ((==) `F.on` snd) (zip named resolved)))
 
     bibExtrasAll <- preprocess $
         Map.unions <$> mapM parseBibExtras bibFilePaths
@@ -1276,7 +1289,8 @@ rules = do
     -- files itself, because citeproc wants paths, not contents.
     let trackBibInputs :: Compiler ()
         trackBibInputs = void
-            (loadAll (("data/*.bib" .||. cslStyles) .&&. hasNoVersion)
+            (loadAll ((("data/*.bib" .||. cslStyles) .&&. hasNoVersion)
+                      .||. withheldAssetsOut "content/essays/**/*.bib")
                 :: Compiler [Item String])
 
     -- The index and the keyword pages: only with the bibliography-index
@@ -1317,9 +1331,16 @@ rules = do
             makeItem ""
                 >>= inDefault "templates/bibliography-index.html" ctx
 
-    -- /bibliography/<keyword>/index.html for each keyword in the union.
+    -- /bibliography/<keyword>/index.html for each keyword in the union, at
+    -- its slug ('keywordSlug'). Two keywords that only the slug's folding
+    -- tells apart ("Proof theory", "proof-theory") would claim one page.
+    -- Only where those pages are made.
+    let bySlug = Map.fromListWith (++) [ (keywordSlug kw, [kw]) | kw <- Set.toList allKeywords ]
+    when bibliographyIndex $ forM_ (Map.toList bySlug) $ \(slug, kws) -> when (length kws > 1 || null slug) $
+        preprocess $ fail ("keywords " ++ show kws ++ " have one bibliography address, /bibliography/"
+              ++ slug ++ "/: spell them alike")
     when bibliographyIndex $ forM_ (Set.toList allKeywords) $ \kw ->
-        create [fromFilePath ("bibliography/" ++ kw ++ "/index.html")] $ do
+        create [fromFilePath ("bibliography/" ++ keywordSlug kw ++ "/index.html")] $ do
             route idRoute
             compile $ do
                 trackBibInputs
@@ -1348,7 +1369,11 @@ rules = do
                             <> mathFld
 
                 -- Sidecar (tooltip + optional prose intro)
-                let sidecarId = bibliographyMetaIdentifier kw
+                -- The sidecar by the keyword's slug, as its page; by the
+                -- keyword as written, as before slugs, when there is none.
+                let sidecarId = head ([ i | i <- map bibliographyMetaIdentifier [keywordSlug kw, kw]
+                                          , i `Set.member` bibMetaSet ]
+                                      ++ [bibliographyMetaIdentifier (keywordSlug kw)])
                     hasSidecar = sidecarId `Set.member` bibMetaSet
                 scCtx <- if hasSidecar
                     then do
@@ -1357,8 +1382,9 @@ rules = do
                              <> portalTooltipField (const sidecarId))
                     else return mempty
 
-                let ctx = constField "title"          kw
-                       <> constField "keyword"        kw
+                -- Escaped, as the links to the page escape it.
+                let ctx = constField "title"          (escapeHtml kw)
+                       <> constField "keyword"        (escapeHtml kw)
                        <> constField "bibliography-keyword" "true"
                        <> constField "library" "true"  -- reuse flag to load library.css + item-card.css
                        <> writingsCtx
@@ -1383,7 +1409,7 @@ rules = do
             poetry  <- loadAll (P.poetryPattern  .&&. hasNoVersion) :: Compiler [Item String]
             routes  <- mapM (getRoute . itemIdentifier) (essays ++ posts ++ fiction ++ poetry)
             let urls = [ "/" ++ r | Just r <- routes ]
-            makeItem $ LBS.unpack (Aeson.encode urls)
+            makeItem $ jsonText urls
 
     -- ---------------------------------------------------------------------------
     -- Epistemic metadata manifest — maps page URLs to epistemic fields
@@ -1402,7 +1428,7 @@ rules = do
             let items = essays ++ posts ++ fiction ++ poetry ++ music
             pairs <- mapM epistemicEntry items
             let metaMap = Map.fromList (catMaybes pairs)
-            makeItem $ LBS.unpack (Aeson.encode metaMap)
+            makeItem $ jsonText metaMap
 
     -- ---------------------------------------------------------------------------
     -- Text feeds. The site owns their routes, section sets, limits and identity.
@@ -1726,11 +1752,19 @@ sitemapEntry nowIds ident = do
             -- rather than repeating its creation date to crawlers.
             -- 'identifierDisplayUTC' falls back to the creation date when
             -- there is no `revised:` entry.
+            meta <- getMetadata ident `catchError` const (return mempty)
             mDay <- if ident `elem` nowIds
                 -- Such a page's content lives in now.yaml, which also owns
                 -- the date shown in its masthead. Loading it tracks the sitemap
                 -- dependency when that date changes.
                 then Just <$> nowLastUpdated
+                -- A poet's page dates the poem (Sonnet 60, 1609), not the
+                -- page: its lastmod is the newest of its history:, or none
+                -- (audit 2026-12-08, X14).
+                else if isJust (lookupString "poet" meta)
+                then return (case historyDates meta of
+                                 [] -> Nothing
+                                 ds -> Just (formatIso (maximum ds)))
                 else fmap Just (formatIso
                                     <$> identifierDisplayUTC ident)
                          `catchError` const (return Nothing)
