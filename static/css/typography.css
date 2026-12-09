@@ -888,6 +888,17 @@ math {
     font-size: calc(0.85 * var(--math-size));
 }
 
+/* An inline formula wider than its line, marked by math.js: it takes a
+   line of its own and scrolls, as a display formula's wrapper does. Only
+   these: a scroller sits on its bottom edge, not on the text's baseline. */
+.math.inline.math-wide {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    vertical-align: middle;
+}
+
 
 
 
