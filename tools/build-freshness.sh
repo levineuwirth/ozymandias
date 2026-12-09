@@ -133,8 +133,63 @@ file_rules() {
 # Paths whose deletion/rename removes a published route. archive/ is here
 # because an evicted snapshot leaves archive/<slug>/index.html behind;
 # code-refs/ for the same reason (`tools/code-refs.py gc`); the engine's
-# static files are served as the site's are.
+# static files are served as the site's are (when the engine is a separate
+# repository, engine_deletions below asks it). The directories of
+# site.yaml's source-preview globs are added as check runs: a file there
+# is published under /source/, and its copy outlived it (audit 2026-12-08,
+# D02).
 DIFF_PATHS=(content/ static/ data/ archive/ code-refs/ engine/static/)
+
+# The directory before each source-preview glob's first wildcard: tools/**.py
+# is tools/. Wider than the globs, which errs toward a clean build.
+# Read with the site's venv, which has PyYAML, else whatever python3 is on
+# PATH; without PyYAML it says so and names none, and the check goes on
+# without them rather than stopping the build.
+preview_dirs() {
+    [ -f site.yaml ] || return 0
+    local py=python3
+    if [ -x "$SITE_ROOT/.venv/bin/python3" ]; then py="$SITE_ROOT/.venv/bin/python3"; fi
+    "$py" - <<'PY'
+import sys
+try:
+    import yaml
+except ImportError:
+    print("build-freshness: no PyYAML (make venv); source-preview deletions not checked", file=sys.stderr)
+    sys.exit(0)
+config = yaml.safe_load(open("site.yaml", encoding="utf-8")) or {}
+for glob in config.get("source-preview") or []:
+    head = []
+    for part in str(glob).split("/"):
+        if any(c in part for c in "*?[{"):
+            break
+        head.append(part)
+    if head and head != str(glob).split("/"):
+        print("/".join(head) + "/")
+    elif head:
+        print("/".join(head))
+PY
+}
+
+# Deletions and renames of the engine's static files, when the engine is a
+# repository of its own (the linked checkout): the site's git diff does not
+# look through the link, and a removed engine image stayed in _site. Since
+# the engine commit the last build recorded, and uncommitted.
+engine_deletions() {
+    [ -e engine ] || return 0
+    local top site_top last
+    top=$(git -C engine rev-parse --show-toplevel 2>/dev/null) || return 0
+    site_top=$(git rev-parse --show-toplevel)
+    [ "$(readlink -f "$top")" != "$(readlink -f "$site_top")" ] || return 0
+    last=$(head -n1 "$STATE_DIR/last-build-engine.txt" 2>/dev/null || true)
+    if [ -n "$last" ]; then
+        if git -C engine cat-file -e "$last^{commit}" 2>/dev/null; then
+            git -C engine diff --name-status -M --diff-filter=DR "$last"..HEAD -- static/
+        else
+            printf 'unknown last-build engine commit %s\n' "$last"
+        fi
+    fi
+    git -C engine diff --name-status --diff-filter=DR HEAD -- static/
+}
 
 # Frontmatter fields that generate routes of their own (tag indexes, author
 # pages, collection and series listings, epistemic-status listings, a
@@ -222,6 +277,10 @@ changed_route_fields() {
 
 check() {
     reasons=()
+    local dir
+    while IFS= read -r dir; do
+        [ -n "$dir" ] && DIFF_PATHS+=("$dir")
+    done < <(preview_dirs)
 
     if [ ! -f "$RULES_HASH_FILE" ]; then
         reasons+=("no rules-hash on record (first run under freshness tracking)")
@@ -247,6 +306,10 @@ check() {
     # every build until the deletion is committed; that is deliberate.
     if [ -n "$(git diff --name-status --diff-filter=DR HEAD -- "${DIFF_PATHS[@]}")" ]; then
         reasons+=("uncommitted deletions in the worktree")
+    fi
+
+    if [ -n "$(engine_deletions)" ]; then
+        reasons+=("engine static files deleted/renamed since last build")
     fi
 
     # Route-defining metadata changed inside a file that still exists: a

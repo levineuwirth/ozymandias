@@ -410,6 +410,11 @@ class EngineFilesTests(unittest.TestCase):
         fixture.run_script("stamp")
         (self.root / "engine/templates").mkdir(parents=True)
         (self.root / "templates/plain.html").rename(self.root / "engine/templates/plain.html")
+        # Committed, as a migration is: an uncommitted deletion under a
+        # source-preview directory (templates/ in the site's site.yaml) asks
+        # for a clean build at every check until it is (audit 2026-12-08, D02).
+        fixture.git("add", "-A", "templates", "engine/templates")
+        fixture.git("commit", "-q", "-m", "templates move to the engine")
         self.assertIn("build rules changed", fixture.check())
         self.assertTrue(fixture.cleaned())
         self.run_probe("clean")

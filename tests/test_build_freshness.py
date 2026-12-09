@@ -347,6 +347,82 @@ class BuildFreshnessTestCase(unittest.TestCase):
         self.write("engine/cabal.project.freeze", "constraints: base ==4.18.2.1\n")
         self.assertIn("build rules changed", self.check("engine/tools"))
 
+    def test_a_deleted_source_preview_file_forces_a_clean(self):
+        # Published under /source/, its copy outlived it (audit 2026-12-08, D02).
+        self.write("site.yaml", "title: Example\nsource-preview:\n  - tools/**.py\n")
+        self.write("tools/helper.py", "print(1)\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a previewed tool")
+        self.run_script("stamp")
+        self.assertIn("incremental build OK", self.check())
+        self.git("rm", "-q", "tools/helper.py")
+        self.git("commit", "-q", "-m", "the tool goes")
+        self.assertIn("content deleted/renamed", self.check())
+        self.assertTrue(self.cleaned())
+
+    def python_in_venv(self, *flags: str) -> None:
+        """The site's .venv/bin/python3: this Python, with FLAGS."""
+        import sys
+        venv = self.root / ".venv/bin"
+        venv.mkdir(parents=True)
+        (venv / "python3").write_text(f'#!/bin/sh\nexec {sys.executable} {" ".join(flags)} "$@"\n')
+        (venv / "python3").chmod(0o755)
+        (self.root / ".gitignore").write_text(".venv/\n")
+        self.git("add", ".gitignore")
+        self.git("commit", "-q", "-m", "ignore the venv")
+
+    def test_the_preview_globs_are_read_with_the_site_s_venv(self):
+        # A bare python3 without PyYAML stopped the check (review of
+        # audit 2026-12-08, D02); the venv's has it.
+        self.python_in_venv()
+        self.test_a_deleted_source_preview_file_forces_a_clean()
+
+    def test_without_pyyaml_the_check_goes_on_and_says_so(self):
+        self.python_in_venv("-S")      # no site-packages, so no yaml
+        self.write("site.yaml", "title: Example\nsource-preview:\n  - tools/**.py\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "previews")
+        self.run_script("stamp")
+        out = self.check()
+        self.assertIn("no PyYAML", out)
+        self.assertIn("incremental build OK", out)
+
+    def test_a_deletion_in_a_separate_engine_repository_forces_a_clean(self):
+        # The engine as it is checked out beside a site, linked as engine:
+        # the site's diff does not look through the link (audit 2026-12-08, D02).
+        separate = self.root.parent / "engine-repository"
+        separate.mkdir()
+        cabal = next(self.root.glob("*.cabal")).name
+        for name in ("build", cabal, "switches.yaml", "tools", "cabal.project.freeze"):
+            self.git("rm", "-r", "-q", "--cached", name)
+            shutil.move(str(self.root / name), str(separate / name))
+        (separate / "static/images").mkdir(parents=True)
+        (separate / "static/images/old-icon.png").write_bytes(b"png")
+        engine_git = ["git", "-C", str(separate), "-c", "user.email=e@example.invalid", "-c", "user.name=E",
+                      "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "engine"]):
+            subprocess.run(engine_git + args, check=True, capture_output=True)
+        (self.root / "engine").symlink_to(separate)
+        (self.root / "cabal.project.freeze").symlink_to("engine/cabal.project.freeze")
+        self.write(".gitignore", "engine\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the engine beside the site")
+        self.run_script("stamp", "engine/tools")
+        os.unlink(self.root / "CLEANED") if (self.root / "CLEANED").exists() else None
+        self.assertIn("incremental build OK", self.check("engine/tools"))
+        # Uncommitted, then committed.
+        (separate / "static/images/old-icon.png").unlink()
+        self.assertIn("engine static files deleted", self.check("engine/tools"))
+        self.assertTrue(self.cleaned())
+        os.unlink(self.root / "CLEANED")
+        subprocess.run(engine_git + ["commit", "-q", "-am", "the icon goes"], check=True, capture_output=True)
+        self.assertIn("engine static files deleted", self.check("engine/tools"))
+        self.assertTrue(self.cleaned())
+        # Built since: nothing left to see.
+        os.unlink(self.root / "CLEANED")
+        self.run_script("stamp", "engine/tools")
+        self.assertIn("incremental build OK", self.check("engine/tools"))
+
     def test_an_override_added_or_removed_forces_a_clean(self):
         # Which file wins is settled as the rules are evaluated
         # (build/EngineFiles.hs), so an override changes the rules.
