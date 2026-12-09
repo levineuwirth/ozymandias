@@ -94,5 +94,44 @@ class ExposureDateAndPlaceTests(unittest.TestCase):
         self.assertEqual(read(), {})
 
 
+class PillowTests(unittest.TestCase):
+    """The fallback without exiftool, on a real JPEG whose tags sit where a
+    camera puts them: the exposure in the Exif sub-IFD, the position in the
+    GPS one. Reading IFD0 alone kept only the camera (audit 2026-12-08, X5)."""
+
+    def test_the_sub_ifds_are_read(self):
+        try:
+            from PIL import Image, ExifTags
+        except ImportError:
+            self.skipTest("needs Pillow")
+        from PIL.TiffImagePlugin import IFDRational as Fraction
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "photo.jpg"
+        tags = Image.Exif()
+        tags[0x010F] = "Canon"
+        tags[0x0110] = "Canon EOS R5"
+        sub = tags.get_ifd(ExifTags.IFD.Exif)
+        sub[0x829A] = Fraction(1, 250)        # ExposureTime
+        sub[0x829D] = Fraction(28, 10)        # FNumber
+        sub[0x8827] = 400                     # ISOSpeedRatings
+        sub[0x920A] = Fraction(50, 1)         # FocalLength
+        sub[0x9003] = "2024:07:11 18:03:22"   # DateTimeOriginal
+        sub[0xA434] = "RF50mm F1.8 STM"       # LensModel
+        gps = tags.get_ifd(ExifTags.IFD.GPSInfo)
+        gps[1], gps[2] = "N", (Fraction(55), Fraction(40), Fraction(432, 10))
+        gps[3], gps[4] = "W", (Fraction(12), Fraction(35), Fraction(0))
+        Image.new("RGB", (100, 80)).save(path, exif=tags)
+
+        self.assertEqual(exif._read_exif_via_pillow(path), {
+            "camera": "Canon EOS R5", "lens": "RF50mm F1.8 STM",
+            "shutter": "1/250", "aperture": "f/2.8", "iso": 400,
+            "focal-length": "50mm", "captured": "2024-07-11",
+            "geo": [55.678667, -12.583333], "width": 100, "height": 80,
+            "exposure": "1/250 f/2.8 ISO 400",
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

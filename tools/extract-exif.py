@@ -215,6 +215,13 @@ def _read_exif_via_exiftool(image: Path) -> dict[str, Any]:
     if raw is None:
         found = _exiftool_json([image])
         raw = found[0] if found else {}
+    return _normalise(raw)
+
+
+def _normalise(raw: dict[str, Any]) -> dict[str, Any]:
+    """The sidecar keys for tags named as exiftool names them (with -n:
+    numbers as numbers, GPS as signed decimals). Both readers end here, so
+    the Pillow fallback filters camera and lens names as exiftool's does."""
     if not raw:
         return {}
 
@@ -361,87 +368,64 @@ def _gps_to_decimal(coord: Any, ref: Any) -> float | None:
 
 
 def _read_exif_via_pillow(image: Path) -> dict[str, Any]:
+    """The same tags as exiftool's, read with Pillow: IFD0 for the camera,
+    the Exif sub-IFD for the lens, exposure, focal length and date, and the
+    GPS sub-IFD. Reading IFD0 alone (getexif()) lost all but the camera
+    (audit 2026-12-08, X5)."""
     from PIL import Image, ExifTags
 
-    out: dict[str, Any] = {}
-
-    # Pixel dimensions are extracted unconditionally (separate from
-    # EXIF) — every readable raster file has them, even synthetic
-    # placeholders or photos that have had their EXIF stripped.
+    raw: dict[str, Any] = {}
+    # Pixel dimensions are read unconditionally (separate from EXIF): every
+    # readable raster file has them, even synthetic placeholders or photos
+    # whose EXIF was stripped.
     try:
         with Image.open(image) as img:
-            width, height = img.size
-            if isinstance(width, int) and width > 0:
-                out["width"] = width
-            if isinstance(height, int) and height > 0:
-                out["height"] = height
-            exif = img.getexif() or {}
+            raw["ImageWidth"], raw["ImageHeight"] = img.size
+            exif = img.getexif()
+            sub = exif.get_ifd(ExifTags.IFD.Exif) if exif else {}
+            gps = exif.get_ifd(ExifTags.IFD.GPSInfo) if exif else {}
     except Exception:  # noqa: BLE001 — corrupt EXIF should not abort the walk
-        return out
+        return _normalise(raw)
 
-    if not exif:
-        return out
+    tags = {**dict(exif or {}), **dict(sub or {})}
+    named = {ExifTags.TAGS.get(k, str(k)): v for k, v in tags.items()}
 
-    tag_name = {v: k for k, v in ExifTags.TAGS.items()}
-    gps_name = {v: k for k, v in ExifTags.GPSTAGS.items()}
+    def text(name: str) -> str | None:
+        value = named.get(name)
+        if isinstance(value, bytes):
+            value = value.decode("utf-8", "replace")
+        return value.strip("\x00 ") or None if isinstance(value, str) else None
 
-    def _g(name: str) -> Any:
-        return exif.get(tag_name.get(name, -1))
+    def number(name: str) -> float | None:
+        value = _pillow_rational(named.get(name))
+        return value if value is not None and value > 0 else None
 
-    make = (_g("Make") or "").strip()
-    model = (_g("Model") or "").strip()
-    if make and model and not model.lower().startswith(make.lower()):
-        out["camera"] = f"{make} {model}".strip()
-    elif model:
-        out["camera"] = model
-    elif make:
-        out["camera"] = make
+    for name in ("Make", "Model", "LensModel", "DateTimeOriginal"):
+        if text(name):
+            raw[name] = text(name)
+    # exiftool's CreateDate is Exif's DateTimeDigitized.
+    if text("DateTimeDigitized"):
+        raw["CreateDate"] = text("DateTimeDigitized")
+    for name in ("ExposureTime", "FNumber", "FocalLength"):
+        if number(name):
+            raw[name] = number(name)
+    focal35 = named.get("FocalLengthIn35mmFilm")
+    if isinstance(focal35, int) and focal35 > 0:
+        raw["FocalLengthIn35mmFormat"] = focal35
+    iso = named.get("ISOSpeedRatings")
+    if isinstance(iso, tuple) and iso:
+        iso = iso[0]
+    if isinstance(iso, int) and iso > 0:
+        raw["ISO"] = iso
 
-    lens = (_g("LensModel") or _g("LensMake") or "").strip()
-    if lens:
-        out["lens"] = lens
-
-    shutter_secs = _pillow_rational(_g("ExposureTime"))
-    if shutter_secs and shutter_secs > 0:
-        out["shutter"] = _format_shutter(shutter_secs)
-
-    aperture = _pillow_rational(_g("FNumber"))
-    if aperture and aperture > 0:
-        out["aperture"] = _format_aperture(aperture)
-
-    iso_raw = _g("ISOSpeedRatings") or _g("PhotographicSensitivity")
-    if isinstance(iso_raw, int) and iso_raw > 0:
-        out["iso"] = iso_raw
-    elif isinstance(iso_raw, tuple) and iso_raw and isinstance(iso_raw[0], int):
-        out["iso"] = iso_raw[0]
-
-    focal = _pillow_rational(_g("FocalLength"))
-    if focal and focal > 0:
-        out["focal-length"] = _format_focal(focal)
-
-    captured_raw = _g("DateTimeOriginal") or _g("DateTime")
-    if isinstance(captured_raw, str) and captured_raw:
-        date_part = captured_raw.split(" ", 1)[0].replace(":", "-")
-        if len(date_part) == 10:
-            out["captured"] = date_part
-
-    gps_idx = tag_name.get("GPSInfo", -1)
-    gps_info = exif.get(gps_idx) or {}
-    if isinstance(gps_info, dict) and gps_info:
-        # Pillow exposes GPSInfo by integer-keyed dict; remap.
-        named = {gps_name.get(k, str(k)): v for k, v in gps_info.items()}
-        lat = _gps_to_decimal(named.get("GPSLatitude"), named.get("GPSLatitudeRef"))
-        lon = _gps_to_decimal(named.get("GPSLongitude"), named.get("GPSLongitudeRef"))
+    if gps:
+        coords = {ExifTags.GPSTAGS.get(k, str(k)): v for k, v in gps.items()}
+        lat = _gps_to_decimal(coords.get("GPSLatitude"), coords.get("GPSLatitudeRef"))
+        lon = _gps_to_decimal(coords.get("GPSLongitude"), coords.get("GPSLongitudeRef"))
         if lat is not None and lon is not None:
-            out["geo"] = [round(lat, 6), round(lon, 6)]
+            raw["GPSLatitude"], raw["GPSLongitude"] = lat, lon
 
-    exposure = _build_exposure_string(
-        out.get("shutter"), out.get("aperture"), out.get("iso")
-    )
-    if exposure:
-        out["exposure"] = exposure
-
-    return out
+    return _normalise(raw)
 
 
 # ---------------------------------------------------------------------------
