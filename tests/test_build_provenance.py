@@ -52,9 +52,8 @@ class BuildProvenance(unittest.TestCase):
     def test_both_revisions_are_checked_before_transfer(self):
         for directory in (self.site, self.engine):
             with self.subTest(directory=directory.name):
-                self.assertEqual(self.run_tool("begin").returncode, 0)
-                self.assertEqual(self.run_tool("stamp").returncode, 0)
-                self.assertEqual(self.run_tool("check").returncode, 0)
+                for command in ("begin", "stamp", "seal", "check"):
+                    self.assertEqual(self.run_tool(command).returncode, 0, command)
                 self.git(directory, "commit", "--allow-empty", "-qm", "moved")
                 self.assertNotEqual(self.run_tool("check").returncode, 0)
 
@@ -68,8 +67,20 @@ class BuildProvenance(unittest.TestCase):
         self.assertIn("dirty", (self.site / "data/last-build-engine.txt").read_text())
 
     def test_an_incomplete_new_build_invalidates_the_previous_record(self):
-        for command in ("begin", "stamp", "check", "begin"):
+        for command in ("begin", "stamp", "seal", "check", "begin"):
             self.assertEqual(self.run_tool(command).returncode, 0)
         self.assertNotEqual(self.run_tool("check").returncode, 0)
         # The old revision still informs the incremental freshness decision.
         self.assertTrue((self.site / "data/last-build-commit.txt").exists())
+
+    def test_a_build_the_gate_rejected_is_not_sealed(self):
+        # The stamp comes after compiling, the seal after the gate: a build
+        # stopped between them has its freshness baseline and no record a
+        # deploy accepts (audit 2026-12-08, D01).
+        for command in ("begin", "stamp"):
+            self.assertEqual(self.run_tool(command).returncode, 0)
+        self.assertTrue((self.site / "data/last-build-commit.txt").exists())
+        self.assertFalse((self.site / "data/build-provenance.json").exists())
+        self.assertNotEqual(self.run_tool("check").returncode, 0)
+        self.assertEqual(self.run_tool("seal").returncode, 0)
+        self.assertEqual(self.run_tool("check").returncode, 0)

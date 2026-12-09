@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Capture revisions before compilation; never infer them from HEAD afterwards.
 
-begin invalidates the previous successful record. stamp validates the captured
-revisions and engine worktree before publishing that record. check is repeated
-at the end of the build and immediately before each deployment transfer.
+begin invalidates the previous successful record. stamp, once the pages are
+compiled, validates the captured revisions and engine worktree and writes the
+revisions the next build's freshness check diffs from. seal, once the gate
+(check-site.py) has passed, validates them again and publishes the record that
+deploys and the browser tests require: a build the gate rejected has none,
+where a record written at the stamp let one ship (audit 2026-12-08, D01). check
+is repeated immediately before each deployment transfer.
 """
 import hashlib
 import json
@@ -36,10 +40,14 @@ def capture():
     return result
 
 
-def write(path, value):
+def write_text(path, text):
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(value, sort_keys=True) + "\n")
+    tmp.write_text(text)
     tmp.replace(path)
+
+
+def write(path, value):
+    write_text(path, json.dumps(value, sort_keys=True) + "\n")
 
 
 def validate(path):
@@ -59,14 +67,16 @@ def main(command):
         write(PENDING, capture())
     elif command == "stamp":
         recorded = validate(PENDING)
-        (STATE / "last-build-commit.txt").write_text(recorded["site"] + "\n")
+        write_text(STATE / "last-build-commit.txt", recorded["site"] + "\n")
         if engine := recorded["engine"]:
-            (STATE / "last-build-engine.txt").write_text(engine["commit"] + "\n" + ("dirty\n" if engine["dirty"] else ""))
-        write(RECORD, recorded)
+            write_text(STATE / "last-build-engine.txt",
+                       engine["commit"] + "\n" + ("dirty\n" if engine["dirty"] else ""))
+    elif command == "seal":
+        write(RECORD, validate(PENDING))
     elif command == "check":
         validate(RECORD)
     else:
-        raise ValueError("usage: build-provenance.py begin|stamp|check")
+        raise ValueError("usage: build-provenance.py begin|stamp|seal|check")
 
 
 if __name__ == "__main__":

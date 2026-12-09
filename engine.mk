@@ -347,10 +347,11 @@ build-locked: engine-committed
 	 BUILD_START=$$(cat data/build-start.txt); \
 	 echo $$((BUILD_END - BUILD_START)) > data/last-build-seconds.txt.tmp && \
 	 mv data/last-build-seconds.txt.tmp data/last-build-seconds.txt
-# What this build was built from, for tests that need _site to match
-# the tree (tests/_browser.py). Last, so nothing the build writes
-# afterwards reads as a change.
-	@python3 $(call tool,build-provenance.py) check
+# What this build was built from, for the deploy and for tests that need
+# _site to match the tree (tests/_browser.py): sealed only here, after the
+# gate, so a build it rejected cannot be deployed (audit 2026-12-08, D01).
+# Last, so nothing the build writes afterwards reads as a change.
+	@python3 $(call tool,build-provenance.py) seal
 	@python3 $(call tool,build-inputs.py) record $(BUILD_INPUTS) content
 
 sign:
