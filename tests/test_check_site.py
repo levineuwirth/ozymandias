@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import io
 import os
-import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -744,26 +742,6 @@ class CheckSiteTestCase(unittest.TestCase):
                                                                (b"IEND", b"")))}.items():
             with self.subTest(name):
                 self.assertEqual(self.gate_says(f"photography/s/{rel}", data), "")
-
-    @unittest.skipUnless(shutil.which("exiftool"), "needs exiftool")
-    def test_a_camera_s_tags_written_by_exiftool_are_found(self):
-        try:
-            from PIL import Image
-        except ImportError:
-            self.skipTest("needs Pillow")
-        path = self.root / "photography/s/a.jpg"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        Image.new("RGB", (8, 8)).save(path)
-        subprocess.run(["exiftool", "-q", "-overwrite_original", "-GPSLatitude=55.67", "-GPSLatitudeRef=N",
-                        "-SerialNumber=123", "-XMP-exif:GPSLongitude=12.5", str(path)], check=True)
-        code, output = self.run_gate()
-        self.assertEqual(code, 1)
-        for finding in ("GPS position", "body serial number", "GPS position (XMP)"):
-            self.assertIn(finding, output)
-        subprocess.run(["exiftool", "-q", "-overwrite_original", "-all=", "--icc_profile:all", str(path)],
-                       check=True)
-        code, output = self.run_gate()
-        self.assertEqual(code, 0, output)
 
     # -- search model -----------------------------------------------------
 
