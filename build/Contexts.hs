@@ -105,7 +105,7 @@ import Utils        (authorUrl, canonicalUrlPath, confidencePercent, escapeHtml,
 --   @affiliation-name@ / @affiliation-url@ pairs.
 --
 --   Accepts a scalar string or a YAML list. Each entry may use pipe syntax:
---     @"Brown University | https://cs.brown.edu"@
+--     @"Example University | https://cs.example.edu"@
 --   Entries without a URL still produce a row; @affiliation-url@ fails
 --   (evaluates to noResult), so @$if(affiliation-url)$@ works in templates.
 --

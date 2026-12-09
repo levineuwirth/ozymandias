@@ -333,7 +333,7 @@ class ImporterTests(unittest.TestCase):
     def test_scaffold_lists_withheld_movements_and_times_only_what_is_published(self) -> None:
         meta = {
             "textFramesData": {"titles": ["Violin Concerto"],
-                               "composers": ["L. Neuwirth (2022-23)"], "subtitles": []},
+                               "composers": ["A. Composer (2022-23)"], "subtitles": []},
             "parts": [{"name": "Solo Violin", "instrumentId": "violin"}]
                      + [{"name": f"Part {i}", "instrumentId": "x"} for i in range(13)],
             "duration": 1620,

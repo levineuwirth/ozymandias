@@ -62,8 +62,8 @@
     // "Munich, Germany" -> "Munich". The country repeats across every pin in
     // a country-sized view and earns no space in a marker label.
     //
-    // A rounded coordinate can hold more than one place — Bagsværd and
-    // Kongens Lyngby are four kilometres apart and land on the same
+    // A rounded coordinate can hold more than one place — two towns four
+    // kilometers apart can land on the same
     // city-precision point — so the label lists every distinct one rather
     // than naming whichever frame happened to come first and quietly
     // mislabelling the rest.

@@ -44,9 +44,10 @@ fallbackDingbat :: String
 fallbackDingbat = "asterism"
 
 -- | The default ornament for a route (site.yaml): its standalone page's,
---   which is the more specific (memento-mori's is @memento-mori.html@,
---   beside its directory; matching only @memento-mori/@ gave it the
---   fallback until 2026-10-04), else its section's. Anything else uses
+--   which is the more specific (a standalone page @almanac/index.md@ is
+--   served as @almanac.html@, beside its directory; matching only
+--   @almanac/@ gave such a page the fallback until 2026-10-04), else its
+--   section's. Anything else uses
 --   'fallbackDingbat'.
 routeDefault :: SiteConfig -> String -> String
 routeDefault cfg r = fromMaybe fallbackDingbat $

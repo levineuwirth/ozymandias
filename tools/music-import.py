@@ -516,7 +516,7 @@ def scaffold(slug: str, meta: dict, mvts: list[dict], pdf: bool, created: str,
              published: int | None = None) -> None:
     title = (meta.get("textFramesData", {}).get("titles") or [meta.get("title")])[0] or slug
     composer = " ".join(meta.get("textFramesData", {}).get("composers") or [meta.get("composer", "")])
-    # "L. Neuwirth (2025)" or "(2022-2023)" on the title page — possibly
+    # "A. Composer (2025)" or "(2022-2023)" on the title page — possibly
     # followed by an opus line — else the file's creation date. A range
     # gives the finishing year and a `composed:` span.
     span = re.search(r"\((\d{4})(?:\s*[-–]\s*(\d{2,4}))?", composer)

@@ -14,11 +14,10 @@
 --
 -- renders as @The decomposition in <a href="#fig-decomp">Figure 1</a> shows@.
 --
--- __Why opt-in.__ Three essays already number by hand, in three different
--- conventions: @beyond-comorbidity-indices@ carries 28 manual @Figure N@ /
--- @Table N@ references over plain images, @specification-dilemma@ uses
--- explicit @{#table-1}@ anchors, and the PQC essay mixes a hand-written
--- @Table 1@ caption with unnumbered figures. Numbering everything by
+-- __Why opt-in.__ Pages that already number by hand do so in different
+-- conventions: dozens of manual @Figure N@ / @Table N@ references over
+-- plain images, explicit @{#table-1}@ anchors, or a hand-written
+-- @Table 1@ caption beside unnumbered figures. Numbering everything by
 -- default would double-number all three. A page opts in when its author is
 -- ready to convert it; every other page is untouched.
 --

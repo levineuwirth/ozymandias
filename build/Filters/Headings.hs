@@ -7,10 +7,9 @@
 --   its sections at @##@.
 --
 --   The imported research essays are not: they were exported from LaTeX
---   sources whose @\\section@ became @#@. Audit F09 counted 19 body @h1@
---   elements on the near-critical domination page, 12 on ball-occupation
---   and 8 on branch-capture. Two consequences, both structural rather than
---   cosmetic:
+--   sources whose @\\section@ became @#@. Audit F09 counted up to 19 body
+--   @h1@ elements on one such page. Two consequences, both structural
+--   rather than cosmetic:
 --
 --     * @Compilers.collectHeadings@ collects @h2@ and @h3@ only, so every
 --       major section of those documents was missing from the table of

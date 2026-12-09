@@ -156,8 +156,8 @@ done
 # A source deleted since the last run leaves foo.html.gz behind, and nginx
 # will still serve it to any client advertising gzip. A name cannot tell an
 # orphan from a published file: until 2026-11-18 the rule was "the stripped
-# name has a compressible extension", which deleted exponential-magic's
-# published boards (turn-44.json.gz). So a sidecar is deleted only when this
+# name has a compressible extension", which deleted a page's
+# published data files (turn-44.json.gz). So a sidecar is deleted only when this
 # script provably wrote it: its bytes equal the cache entry for the content
 # it decodes to. The entry outlives its source by at least one build (the
 # prune below runs last and keeps 30 days), so a real orphan is found.

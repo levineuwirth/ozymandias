@@ -35,7 +35,7 @@ class Docroot(unittest.TestCase):
                              (0, "/srv/http/example.org"), raw)
 
     def test_refused(self):
-        for raw in ("", "/", "/var/www/", "/var/www", "/srv/http", "/home/levi",
+        for raw in ("", "/", "/var/www/", "/var/www", "/srv/http", "/home/someone",
                     "srv/http/site", "/srv/http/site # docroot", "/srv/http/site//",
                     "/srv//http/site", "/srv/http/../etc/x"):
             self.assertEqual(guard("docroot", raw).returncode, 1, repr(raw))

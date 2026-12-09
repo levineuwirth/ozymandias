@@ -68,8 +68,8 @@
     /* The nearest heading before an element. The headings are found once
        and the elements asked about in document order, so a pointer only
        moves forward: finding them per equation walked the whole body for
-       each of a page's 220 equations, 1.5 s of main thread on the
-       near-critical essay (audit J01). Asked out of order, it starts over. */
+       each of a page's 220 equations, 1.5 s of main thread on one
+       long essay (audit J01). Asked out of order, it starts over. */
     function headingBefore(markdownBody) {
         var headings = Array.prototype.slice.call(
             markdownBody.querySelectorAll('h1, h2, h3, h4, h5, h6'));
@@ -159,8 +159,8 @@
 
             /* A real, named button, as the scores have (audit J04): the
                wrapper used to be the control itself, an unnamed
-               role="button" around the math — 220 of the near-critical
-               essay's 463 tab stops, each announced as "button" and
+               role="button" around the math — 220 of one long essay's
+               463 tab stops, each announced as "button" and
                nothing else. Pointer users keep the whole equation as a
                click target. */
             var label = 'Expand equation ' + n + (groupName ? ' in \u201C' + groupName + '\u201D' : '');

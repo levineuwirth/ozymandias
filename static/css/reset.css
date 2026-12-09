@@ -138,7 +138,7 @@ hr {
 
    Nothing on this site relies on a [hidden] element still being
    displayed: every existing `[hidden]` selector (gallery overlay
-   and caption, library filter panel, memento-mori tooltip and
+   and caption, library filter panel, a page's tooltip and
    backdrop) already declares `display: none` itself.
    ============================================================ */
 

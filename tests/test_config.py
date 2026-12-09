@@ -640,7 +640,7 @@ class ConfigTests(unittest.TestCase):
         cases = [
             (original + [{"dir": "notes", "kind": "Note"}], "unsupported section directory"),
             # A page beside its directory is a standalone page now.
-            (original + [{"dir": "memento-mori", "kind": "Page"}], "unsupported section directory"),
+            (original + [{"dir": "almanac", "kind": "Page"}], "unsupported section directory"),
             ([dict(s, landing=False) if s["dir"] == "essays" else s
               for s in original], "unknown configuration keys"),
         ]
@@ -660,7 +660,7 @@ class ConfigTests(unittest.TestCase):
                                    for s in reversed(self.config["sections"])]
         self.config["portals"] = [{"name": "Walks", "tag": "walks"}]
         self.config["standalone"] = [
-            standalone("content/memento-mori/index.md", "memento-mori.html"),
+            standalone("content/almanac/index.md", "almanac.html"),
             standalone("content/people/team.md", "people/team/index.html"),
             standalone("content/studio.md", "studio/index.html")]
         self.write_config()
@@ -672,13 +672,13 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(rules["reserved-sections"], sorted(reserved))
         # A standalone page's directory is reserved; a route under a
         # directory claims that namespace from the tags.
-        self.assertTrue({"essays", "memento-mori", "people"} <= reserved)
+        self.assertTrue({"essays", "almanac", "people"} <= reserved)
         self.assertIn("essays", owned & slugs)
         self.assertIn("people", owned - slugs)
         # A standalone page routed to a directory index is linked there.
         self.assertTrue({"studio", "people/team"} <= slugs - reserved)
         self.assertIn("studio", owned)
-        self.assertNotIn("memento-mori", owned | slugs)
+        self.assertNotIn("almanac", owned | slugs)
         self.assertIn("walks", slugs - owned - reserved)
         self.assertFalse({"research", "cv", "me"} & (reserved | owned | slugs))
 
@@ -691,10 +691,10 @@ class ConfigTests(unittest.TestCase):
         page = self.root / "content/essays/page.md"
         page.parent.mkdir(parents=True)
         page.write_text("---\ntitle: Page\ndate: 2026-01-01\ntags: [walks]\n---\n"
-                        "[[Walks]], [[Essays]], [[Studio]] and [[Memento Mori]]\n")
-        memento = self.root / "content/memento-mori/index.md"
+                        "[[Walks]], [[Essays]], [[Studio]] and [[Almanac]]\n")
+        memento = self.root / "content/almanac/index.md"
         memento.parent.mkdir()
-        memento.write_text("---\ntitle: Memento\n---\nBody\n")
+        memento.write_text("---\ntitle: Almanac\n---\nBody\n")
         notes = self.root / "content/notes/a.md"
         notes.parent.mkdir()
         notes.write_text("---\ntitle: Note\n---\nBody\n")
@@ -704,7 +704,7 @@ class ConfigTests(unittest.TestCase):
         (self.root / "content/studio.md").write_text("---\ntitle: Studio\n---\nBody\n")
         links = self.run_site("list-links", "content")
         self.assertEqual(links.returncode, 0, links.stderr)
-        self.assertEqual(links.stdout.split(), ["/essays/", "/memento-mori.html", "/studio/", "/walks/"])
+        self.assertEqual(links.stdout.split(), ["/almanac.html", "/essays/", "/studio/", "/walks/"])
         # Transclusion resolves the same slugs.
         self.config["switches"] = {"dingbats": True, "transclusion": True}
         self.write_config()
@@ -717,7 +717,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         routes = {line.split("\t")[0] for line in done.stdout.splitlines()}
         self.assertIn("notes/a.html", routes)  # ordinary collections still compile
-        self.assertTrue({"memento-mori.html", "people/team/index.html", "studio/index.html"} <= routes)
+        self.assertTrue({"almanac.html", "people/team/index.html", "studio/index.html"} <= routes)
         for url in links.stdout.split():
             self.assertIn(url.lstrip("/") + ("index.html" if url.endswith("/") else ""), routes)
 

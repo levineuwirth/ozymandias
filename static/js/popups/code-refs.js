@@ -57,7 +57,7 @@
         return Promise.resolve(null);
     }
 
-    /* "JamesPetrie/VerInf @ 3508ef1 · 20 Sep 2026" — or, for a link to
+    /* "owner/repository @ 3508ef1 · 20 Sep 2026" — or, for a link to
        a branch, which snapshot of that branch the popup is showing. */
     function revisionLine(info) {
         var short = info.sha.slice(0, 7);
