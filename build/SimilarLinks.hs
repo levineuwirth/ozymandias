@@ -53,7 +53,7 @@ similarLinksField = field "similar-links" $ \item -> do
     entries <- if switchOn cfg "similar-links" then footerEntries "related" item else return []
     if null entries
         then fail "no similar links"
-        else return (renderSimilarLinks (take maxRelated entries))
+        else return (renderSimilarLinks (switchOn cfg "pdf-viewer") (take maxRelated entries))
 
 -- ---------------------------------------------------------------------------
 -- HTML rendering
@@ -67,9 +67,12 @@ similarLinksField = field "similar-links" $ \item -> do
 --     typography.css.
 --   * For PDFs: @class="pdf-link"@ + @data-pdf-src@ + href rewritten to
 --     the PDF.js viewer, matching the rest of the site. The pdfContent
---     provider in popups.js binds on @.pdf-link[data-pdf-src]@.
-renderSimilarLinks :: [SimilarEntry] -> String
-renderSimilarLinks entries =
+--     provider in popups.js binds on @.pdf-link[data-pdf-src]@. Without
+--     the pdf-viewer switch there is no viewer, and the link is to the PDF
+--     itself, as a body link's is ('Filters.Links.pdfViewerTarget'): it
+--     went to a viewer page that was not built (audit 2026-12-08, H02).
+renderSimilarLinks :: Bool -> [SimilarEntry] -> String
+renderSimilarLinks viewer entries =
     "<ul class=\"similar-links-list\">\n"
     ++ concatMap renderOne entries
     ++ "</ul>"
@@ -93,7 +96,7 @@ renderSimilarLinks entries =
         -- URL itself — PDF.js reads it from location.hash.
         let raw          = seUrl se
             (path, frag) = break (== '#') raw
-            viewerUrl    = escapeHtml (pdfViewerUrl path ++ frag)
+            viewerUrl    = escapeHtml ((if viewer then pdfViewerUrl path else path) ++ frag)
         in  "<li class=\"similar-links-item\">"
             ++ "<a class=\"similar-link pdf-link\""
             ++ " href=\"" ++ viewerUrl ++ "\""

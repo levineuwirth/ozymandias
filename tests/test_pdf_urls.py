@@ -30,8 +30,8 @@ class PdfViewerUrls(unittest.TestCase):
             "import qualified Utils as U",
             "import qualified Data.ByteString.Lazy.Char8 as LBS",
             "LBS.putStrLn (Aeson.encode "
-            "[(U.pdfViewerUrl p, renderSimilarLinks "
-            '[SimilarEntry (p ++ "#page=5") "Probe"]) | p <- ' + paths + "])",
+            "[(U.pdfViewerUrl p, renderSimilarLinks True e, renderSimilarLinks False e) "
+            '| p <- ' + paths + ', let e = [SimilarEntry (p ++ "#page=5") "Probe"]])',
             ":quit",
         ]
         done = subprocess.run(
@@ -46,7 +46,7 @@ class PdfViewerUrls(unittest.TestCase):
 
     def test_viewer_query_preserves_the_original_path(self):
         self.assertEqual(len(self.rendered), len(PATHS))
-        for path, (url, _) in zip(PATHS, self.rendered):
+        for path, (url, _, _) in zip(PATHS, self.rendered):
             with self.subTest(path=path):
                 parsed = urlsplit(url)
                 self.assertEqual(parsed.path, "/pdfjs/web/viewer.html")
@@ -54,7 +54,7 @@ class PdfViewerUrls(unittest.TestCase):
                 self.assertEqual(parsed.fragment, "")
 
     def test_related_pdf_preserves_the_path_and_page_fragment(self):
-        for path, (_, html) in zip(PATHS, self.rendered):
+        for path, (_, html, _) in zip(PATHS, self.rendered):
             with self.subTest(path=path):
                 link = BeautifulSoup(html, "html.parser").select_one("a.pdf-link")
                 self.assertIsNotNone(link)
@@ -62,6 +62,15 @@ class PdfViewerUrls(unittest.TestCase):
                 self.assertEqual(parse_qs(parsed.query), {"file": [path]})
                 self.assertEqual(parsed.fragment, "page=5")
                 self.assertEqual(link["data-pdf-src"], path + "#page=5")
+
+    def test_without_the_viewer_a_related_pdf_is_linked_itself(self):
+        # The pdf-viewer switch off builds no viewer: the link went to a
+        # page that 404s (audit 2026-12-08, H02).
+        for path, (_, _, html) in zip(PATHS, self.rendered):
+            with self.subTest(path=path):
+                link = BeautifulSoup(html, "html.parser").select_one("a.similar-link")
+                self.assertEqual(link["href"], path + "#page=5")
+                self.assertNotIn("pdfjs", html)
 
 
 if __name__ == "__main__":
