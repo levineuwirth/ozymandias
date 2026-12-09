@@ -161,6 +161,50 @@ class Importers(unittest.TestCase):
         self.assertEqual((fm["title"], fm["tags"]), ("Quay Two", ["photography", "photography/night"]))
         self.assertTrue((self.photos / "harbor-roll" / "index.md").exists())
 
+    def test_a_standalone_batch_makes_each_photograph_its_directory(self):
+        # Only the first entry's directory was made, and the second resize
+        # failed (audit 2026-12-08, M04).
+        done = self.run_bulk([f"{self.original}\tquay-one", f"{self.original}\tquay-two"])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for slug in ("quay-one", "quay-two"):
+            self.assertTrue((self.photos / slug / "photo.jpg").is_file(), slug)
+            self.assertTrue((self.photos / slug / "index.md").is_file(), slug)
+
+    def failing_strip(self):
+        """An exiftool that reads as the real one does and fails to strip."""
+        stubs = self.tmp / "stubs"
+        stubs.mkdir()
+        stub = stubs / "exiftool"
+        stub.write_text(f"""#!/bin/sh
+for arg in "$@"; do [ "$arg" = "-all=" ] && exit 1; done
+exec {shutil.which("exiftool")} "$@"
+""")
+        stub.chmod(0o755)
+        self.env = {**self.env, "PATH": f"{stubs}{os.pathsep}{self.env['PATH']}"}
+
+    def test_a_failed_strip_leaves_nothing_to_refuse_a_retry(self):
+        # The full-precision sidecar and the empty directory were left, and
+        # the retry refused an entry "already there" (audit 2026-12-08, M05).
+        real_env = self.env
+        self.failing_strip()
+        done = self.run_single("quay")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse((self.photos / "quay").exists(), list(self.photos.rglob("*")))
+        done = self.run_bulk([f"{self.original}\tquay-one", f"{self.original}\tquay-two"])
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(list(self.photos.iterdir()), [])
+        self.env = real_env
+        done = self.run_single("quay")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_failed_strip_in_a_series_keeps_the_series(self):
+        self.assertEqual(self.run_bulk([f"{self.original}\tquay-one"], "--series", "harbor").returncode, 0)
+        before = sorted(p.name for p in (self.photos / "harbor").iterdir())
+        self.failing_strip()
+        done = self.run_bulk([f"{self.original}\tquay-two"], "--series", "harbor")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(sorted(p.name for p in (self.photos / "harbor").iterdir()), before)
+
 
 if __name__ == "__main__":
     unittest.main()

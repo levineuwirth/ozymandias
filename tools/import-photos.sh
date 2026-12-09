@@ -141,13 +141,32 @@ if ! $EXECUTE; then
     exit 0
 fi
 
-mkdir -p "$(dirname "${TARGETS[0]}")"
+# Every entry's directory: without --series each photograph has its own, and
+# only the first was made, so the second resize failed (audit 2026-12-08, M04).
+# Those made here are noted, so that a failure takes them away again.
+MADE_DIRS=()
+for t in "${TARGETS[@]}"; do
+    d="$(dirname "$t")"
+    if [ ! -d "$d" ]; then
+        mkdir -p "$d"
+        MADE_DIRS+=("$d")
+    fi
+done
 
 # The resized copies keep the camera's EXIF (GPS, serial numbers) until step 3
 # strips it, and content/ is published whether or not git tracks a file. Any
 # exit before the strip succeeds — a failed resize, a failed extraction,
-# Ctrl-C — removes every copy (audit T03).
-trap 'rm -f -- "${TARGETS[@]}"' EXIT INT TERM
+# Ctrl-C — removes every copy (audit T03), the full-precision sidecars read
+# from them, and the directories made for them, which would otherwise refuse
+# a retry as an entry already there (M05). A directory is removed only empty.
+unimported() {
+    local t d
+    for t in "${TARGETS[@]}"; do rm -f -- "$t" "$t.exif.yaml"; done
+    for d in "${MADE_DIRS[@]}"; do rmdir -- "$d" 2>/dev/null || true; done
+}
+trap unimported EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ---------------------------------------------------------------------------
 # 1. Resize, in parallel. The only stage that is real per-image work.
@@ -207,7 +226,6 @@ echo "  stripping EXIF (1 call)…"
 if ! exiftool -q -all= --icc_profile:all -overwrite_original "${TARGETS[@]}"; then
     echo "import-photos: strip failed — removing delivery files so no EXIF-laden" >&2
     echo "  JPEG can be committed by the auto-snapshot in \`make build\`." >&2
-    rm -f -- "${TARGETS[@]}"
     exit 1
 fi
 trap - EXIT INT TERM

@@ -163,7 +163,11 @@ fi
 SERIES="$SERIES" TAGS="$EXTRA_TAGS" SLUGS="$SLUG" \
     "$SITE_ROOT/.venv/bin/python" "$(engine_path tools/scaffold-photos.py)" --check || exit 2
 
-mkdir -p "$ENTRY_DIR"
+MADE_DIR=false
+if [ ! -d "$ENTRY_DIR" ]; then
+    mkdir -p "$ENTRY_DIR"
+    MADE_DIR=true
+fi
 
 # ---------------------------------------------------------------------------
 # Step 1: resize + colorspace, EXIF preserved (so the extractor can read it)
@@ -172,9 +176,16 @@ mkdir -p "$ENTRY_DIR"
 # From here until the strip in step 3 succeeds, $TARGET carries the camera's
 # full EXIF (GPS, serial numbers) inside content/, which the build publishes
 # whether or not git tracks it. Any exit before then — a failure, or Ctrl-C
-# during extraction — removes it (audit T03); a retry then starts clean
-# instead of refusing an "existing" entry.
-trap 'rm -f -- "$TARGET"' EXIT INT TERM
+# during extraction — removes it (audit T03), with the full-precision sidecar
+# read from it and the entry's directory if this run made it and it is empty
+# (M05); a retry then starts clean instead of refusing an "existing" entry.
+unimported() {
+    rm -f -- "$TARGET" "$EXIF_SIDECAR"
+    if $MADE_DIR; then rmdir -- "$ENTRY_DIR" 2>/dev/null || true; fi
+}
+trap unimported EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "import-photo: resizing to ≤2400px JPEG q85 sRGB → $TARGET"
 magick "$ORIGINAL" \
@@ -210,8 +221,7 @@ exiftool -q -all= --icc_profile:all -overwrite_original "$TARGET" \
     || {
         # The copy under content/ still carries full EXIF (GPS, serial
         # numbers); the Makefile's `git add content/` could auto-commit
-        # and publish it. Remove it before bailing out.
-        rm -f -- "$TARGET"
+        # and publish it. The exit removes it (unimported, above).
         echo "import-photo: exiftool -all= failed for $TARGET (EXIF NOT stripped); deleted the copied target so the EXIF-laden JPEG cannot be auto-committed" >&2
         exit 1
     }
