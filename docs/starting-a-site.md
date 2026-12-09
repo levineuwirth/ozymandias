@@ -120,7 +120,10 @@ builds: `urllib.request.quote` of the path. Run it as its header says, with
 `uv run --with fonttools --with brotli`. Declare the `@font-face` rules in
 `fonts.css` with the fallback markers the tool fills. List the first
 screen's faces under `font-preloads` in `site.yaml`; the engine's tests
-require at least one.
+require at least one. A math face, which no system font can be sized to
+stand in for, goes under `math-font-preloads`: it is preloaded only on a
+page with maths, where a formula on the first screen otherwise rewraps its
+line when the face arrives.
 
 A family's `weight` instances a variable font at one weight before
 subsetting. For a font with other axes left variable (an optical size, say)

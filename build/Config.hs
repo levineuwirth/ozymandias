@@ -73,6 +73,9 @@ data SiteConfig = SiteConfig
     , siteLibrary :: Maybe LibraryConfig
     , siteStandalone :: [Standalone]
     , siteFontPreloads :: [String]
+      -- | Faces preloaded only on a page with maths (its @math@ flag): the
+      --   math face, which has no size-matched fallback to stand in for it.
+    , siteMathFontPreloads :: [String]
       -- | Where the site explains its epistemic profile (a path, with its
       --   anchor), which the footer's Epistemic heading links to; none, unlinked.
     , siteEpistemicAbout :: String
@@ -567,7 +570,7 @@ instance FromJSON SiteConfig where
     parseJSON = withObject "site config" $ \o -> do
         onlyKeys (map Key.fromString identityKeys
                   ++ ["feeds", "manifest", "signing-fingerprint", "signing-tool", "sections", "portals", "tag-names", "languages",
-                      "nav-primary", "library", "standalone", "font-preloads", "epistemic-about",
+                      "nav-primary", "library", "standalone", "font-preloads", "math-font-preloads", "epistemic-about",
                       "epistemic-about-label", "epistemic-figure", "popup-providers", "seasons", "reader-settings",
                       "scripts", "source-preview",
                       "engine-repo", "switches"]) o
@@ -584,6 +587,7 @@ instance FromJSON SiteConfig where
                         <*> o .:? "languages" .!= Map.empty
                         <*> o .: "nav-primary" <*> o .:? "library"
                         <*> o .: "standalone" <*> o .:? "font-preloads" .!= []
+                        <*> o .:? "math-font-preloads" .!= []
                         <*> o .:? "epistemic-about" .!= ""
                         <*> o .:? "epistemic-about-label" .!= "About"
                         <*> o .:? "epistemic-figure" .!= "radar"
@@ -596,9 +600,10 @@ instance FromJSON SiteConfig where
         mapM_ (uncurry singleLine)
             [ (key, value) | (key, value) <- identityValues c, not (null value && key `elem` unstatedKeys) ]
         singleLine "epistemic-about-label" (siteEpistemicAboutLabel c)
-        forM_ (siteFontPreloads c) $ \href ->
-            unless (siteAsset ".woff2" href) $
-                fail ("font-preloads must be the site's .woff2 paths: " ++ href)
+        forM_ [("font-preloads", siteFontPreloads c), ("math-font-preloads", siteMathFontPreloads c)] $ \(key, hrefs) ->
+            forM_ hrefs $ \href ->
+                unless (siteAsset ".woff2" href) $
+                    fail (key ++ " must be the site's .woff2 paths: " ++ href)
         let about = siteEpistemicAbout c
         unless (null about || ("/" `isPrefixOf` about
                                && all (\ch -> not (isSpace ch || isControl ch) && ch `notElem` ("\"'<>&" :: String)) about)) $
@@ -674,6 +679,7 @@ instance ToJSON SiteConfig where
                            "nav-primary" .= siteNavPrimary c, "library" .= siteLibrary c,
                            "standalone" .= siteStandalone c,
                            "font-preloads" .= siteFontPreloads c,
+                           "math-font-preloads" .= siteMathFontPreloads c,
                            "epistemic-about" .= siteEpistemicAbout c,
                            "epistemic-about-label" .= siteEpistemicAboutLabel c,
                            "epistemic-figure" .= siteEpistemicFigure c,
@@ -1076,7 +1082,9 @@ identityFields =
               , ("feed-url", pure . escapeHtml . ("/" ++) . feedPath . itemBody) ]
               (loadConfig >>= mapM makeItem . filter feedAdvertise . siteFeeds)
        , list "font-preloads" [("href", pure . itemBody)]
-              (loadConfig >>= mapM makeItem . siteFontPreloads) ]
+              (loadConfig >>= mapM makeItem . siteFontPreloads)
+       , list "math-font-preloads" [("href", pure . itemBody)]
+              (loadConfig >>= mapM makeItem . siteMathFontPreloads) ]
   where
     list name fields items =
         (name, map fst fields, listField name (mconcat [field n f | (n, f) <- fields]) items)

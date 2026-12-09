@@ -1098,6 +1098,18 @@ class FixtureBuilds(unittest.TestCase):
                 self.assertEqual(preload.findall(html), ["a.woff2", "b.woff2"])
                 self.assertLess(html.index("fonts/b.woff2"), html.index("css/core.css"))
 
+    def test_the_math_face_is_preloaded_only_where_there_is_maths(self):
+        # It has no size-matched fallback: an essay's abstract rewrapped
+        # when it arrived, CLS 0.25 at 1440 px (2026-12-09).
+        preload = re.compile(r'<link rel="preload" href="[./]*fonts/([^"]+)" as="font" type="font/woff2" crossorigin>')
+        site = self.rebuilt("math-preloads", lambda config: dict(config, **{
+            "font-preloads": ["/fonts/a.woff2"], "math-font-preloads": ["/fonts/math.woff2"]}))
+        self.assertEqual(preload.findall(switch_checks.text(site, "essays/capabilities/index.html")),
+                         ["a.woff2", "math.woff2"])
+        for page in ("index.html", "essays/long/index.html"):
+            with self.subTest(page=page):
+                self.assertEqual(preload.findall(switch_checks.text(site, page)), ["a.woff2"])
+
     def test_its_override_stands_in_for_the_engine_s(self):
         essay = (self.sites["minimal"] / "_site/essays/long/index.html").read_text(encoding="utf-8")
         self.assertIn("fixture-ornament", essay)

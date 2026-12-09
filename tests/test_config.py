@@ -437,6 +437,7 @@ class ConfigTests(unittest.TestCase):
             {"engine-repo": "git.example.org/author/engine"},
             {"engine-repo": "https://git.example.org/author/engine/"},
             {"font-preloads": ["/fonts/../a.woff2"]},
+            {"math-font-preloads": ["fonts/math.woff2"]}, {"math-font-preloads": "/fonts/math.woff2"},
             {"seasons": season}, {"seasons": [season, season]},
             *[{"seasons": [dict(season, **change)]} for change in (
                 {"id": "Autumn"}, {"id": "-autumn"}, {"id": ""}, {"id": "dark"}, {"label": ""},
