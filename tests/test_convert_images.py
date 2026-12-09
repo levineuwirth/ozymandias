@@ -56,11 +56,11 @@ from pathlib import Path
 
 from tests._helpers import engine_path, script_env, stub_bin
 
-# cwebp -quiet -q 85 <image> -o <companion>: writes the image's name and
-# what the image holds, as a conversion depends on both.
+# cwebp <options> <image> -o <companion>: writes the image's name and
+# what the image holds, as a conversion depends on both. The image is the
+# argument before -o.
 CWEBP = """#!/bin/sh
-image=$4
-while [ "$1" != "-o" ]; do shift; done
+while [ "$1" != "-o" ]; do image=$1; shift; done
 { printf '%s:' "$(basename "$image")"; cat "$image"; } > "$2"
 """
 TOOLS = ("convert-images.sh", "convert_images.py", "derived_images.py", "sitelib.py",
@@ -366,6 +366,39 @@ class ConvertImages(unittest.TestCase):
         self.assertIn("1 converted, 0 already present", self.convert())
         self.assertEqual(self.companions(), {"content/blog/lake.webp": made("lake.jpg", "y")})
 
+    def test_a_companion_of_an_older_recipe_is_made_again(self):
+        # cwebp's default dropped the image's color profile; companions
+        # made so are made again, once, with it kept (audit 2026-12-08, M02).
+        self.write("content/blog/lake.jpg")
+        self.convert()
+        self.assertEqual(self.record()["content/blog/lake.webp"]["recipe"], "cwebp -q 85 -metadata icc")
+        path = self.root / "data/derived-images.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        del document["outputs"]["content/blog/lake.webp"]["recipe"]
+        path.write_text(json.dumps(document), encoding="utf-8")
+        self.assertIn("1 converted, 0 already present", self.convert())
+        self.assertIn("0 converted, 1 already present", self.convert())
+        self.assertEqual(self.record()["content/blog/lake.webp"]["recipe"], "cwebp -q 85 -metadata icc")
+
+    @unittest.skipUnless(shutil.which("cwebp"), "needs cwebp")
+    def test_the_color_profile_is_kept_and_nothing_else(self):
+        from tests._helpers import load_tool
+        tool = load_tool("convert_images.py")
+        try:
+            from PIL import Image, ImageCms
+        except ImportError:
+            self.skipTest("needs Pillow")
+        image = self.root / "p3.jpg"
+        tags = Image.Exif()
+        tags[0x0110] = "Camera"
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        Image.new("RGB", (8, 8), (200, 40, 40)).save(image, icc_profile=profile, exif=tags)
+        companion = self.root / "p3.webp"
+        tool.cwebp(image, companion)
+        with Image.open(companion) as webp:
+            self.assertEqual(webp.info.get("icc_profile"), profile)
+            self.assertFalse(webp.info.get("exif"))
+
     def shared_engine(self) -> tuple[Path, Path, Path]:
         """Two sites that link one engine, as two sites on one machine do,
         each with the tools as that engine has them."""
@@ -426,7 +459,7 @@ class ConvertImages(unittest.TestCase):
             (site / "content/own.jpg").write_text("x", encoding="utf-8")
         # A converter that takes its time, so that the second site starts
         # while the first is at work.
-        slow = stub_bin(self.root / "slow", ["cwebp"], CWEBP.replace("image=$4", "image=$4; sleep 0.4"))
+        slow = stub_bin(self.root / "slow", ["cwebp"], CWEBP.replace("#!/bin/sh\n", "#!/bin/sh\nsleep 0.4\n"))
         runs = [subprocess.Popen(["bash", "engine/tools/convert-images.sh"], cwd=site, text=True,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  env=script_env(slow, SITE_ROOT=str(site)))

@@ -44,7 +44,11 @@ Photography's .w480/.w960/.w1440 variants and their WebPs are
 tools/generate-thumbnails.py's, which runs first in `make build`: a file
 that tool recorded is not an image for this one to convert.
 
-Quality: -q 85 is a good default for photographic content.
+Quality: -q 85 is a good default for photographic content. `-metadata icc`
+keeps the image's color profile and nothing else: without it, cwebp's
+default dropped the Display P3 profile from 251 photographs, which then
+showed desaturated on a wide-gamut screen (audit 2026-12-08, M02). The
+record notes the recipe (RECIPE), and a companion of another is made again.
 """
 
 from __future__ import annotations
@@ -63,6 +67,8 @@ import sitelib  # noqa: E402
 from derived_images import show  # noqa: E402
 
 PRODUCER = "convert-images"
+CWEBP = ["cwebp", "-quiet", "-q", "85", "-metadata", "icc"]
+RECIPE = "cwebp -q 85 -metadata icc"
 THUMBNAILS = "generate-thumbnails"
 CONVERTED = (".jpg", ".jpeg", ".png")
 SHOWN_WITH_ONE = CONVERTED + (".gif",)     # a GIF is shown with a companion, and never given one here
@@ -187,7 +193,7 @@ def refuse_shared(slots: Slots, records: derived_images.Records) -> bool:
 
 
 def cwebp(image: Path, destination: Path) -> None:
-    subprocess.run(["cwebp", "-quiet", "-q", "85", str(image), "-o", str(destination)], check=True)
+    subprocess.run([*CWEBP, str(image), "-o", str(destination)], check=True)
 
 
 def cwebp_of(taken: derived_images.Consumed, image: Path, scratch: Path, destination: Path) -> None:
@@ -235,7 +241,7 @@ def convert(records: derived_images.Records, convertible: list[Path]) -> int:
                 present += 1
             elif not records.may_write(companion, PRODUCER, image):
                 left.append(companion)
-            elif records.fresh(companion, PRODUCER, image):
+            elif records.fresh(companion, PRODUCER, image, recipe=RECIPE):
                 present += 1
             else:
                 print(f"  webp  {show(image)}")
@@ -272,7 +278,8 @@ def convert_one(records: derived_images.Records, image: Path, companion: Path, s
         with tempfile.TemporaryDirectory(dir=companion.parent, prefix=".convert-") as stage:
             encoded = Path(stage) / "companion.tmp"
             cwebp_of(taken, image, scratch, encoded)
-            if not records.publish(encoded, companion, PRODUCER, image, taken, derived_images.digest(encoded)):
+            if not records.publish(encoded, companion, PRODUCER, image, taken, derived_images.digest(encoded),
+                                   recipe=RECIPE):
                 return None
         if derived_images.still(image, taken):
             return True
@@ -333,7 +340,8 @@ def adopt_all(records: derived_images.Records, *, dry_run: bool) -> tuple[int, b
                           "said other bytes)")
                 else:
                     adopted += 1
-                records.wrote(companion, PRODUCER, image, taken, derived_images.digest_of(there))
+                records.wrote(companion, PRODUCER, image, taken, derived_images.digest_of(there),
+                              recipe=RECIPE)
             elif stale:
                 edited += 1
             elif known:

@@ -14,7 +14,12 @@ records what it writes, and writes over or deletes only what it recorded:
                     "source": "content/blog/lake.jpg",
                     "digest": "sha256:…",
                     "source-digest": "sha256:…",
-                    "source-stamp": [mtime in ns, size]}}}
+                    "source-stamp": [mtime in ns, size],
+                    "recipe": "cwebp -q 85 -metadata icc"}}}
+
+`recipe`, where a tool gives one, is how it encoded the output: an entry
+with another, or none, is of an older recipe, and the tool makes the output
+again as it would any whose image changed (audit 2026-12-08, M02).
 
 An output is bound to the tool that made it, the image it was made from,
 its own path, and the bytes last written there. A file with no entry, an
@@ -517,7 +522,7 @@ class Records:
         return not os.path.lexists(output) or self.owns(output, producer, source)
 
     def publish(self, staged: Path, output: Path, producer: str, source: Path,
-                taken: Consumed, written: str) -> bool:
+                taken: Consumed, written: str, *, recipe: str | None = None) -> bool:
         """Publish a staged sibling without replacing an author's concurrent save.
 
         Link into an empty slot atomically. For a replacement, take the old
@@ -584,7 +589,7 @@ class Records:
                         print(f"{show(output)} changed during publication. The displaced file is at "
                               f"{show(self._keep(reserved))}", file=sys.stderr)
                 self._clear(reserved)
-        self.wrote(output, producer, source, taken, written)
+        self.wrote(output, producer, source, taken, written, recipe=recipe)
         self.save_all()
         return True
 
@@ -790,7 +795,7 @@ class Records:
                       "before, or its directory has another name now), so it is left as it is.", file=sys.stderr)
         self._clear(reserved)
 
-    def fresh(self, output: Path, producer: str, source: Path) -> bool:
+    def fresh(self, output: Path, producer: str, source: Path, *, recipe: str | None = None) -> bool:
         """Is the output there what `producer` would make of `source` now?
         By its entry, when it has one: the image is the one the output was
         made from, by its size and time, or else by its bytes (a checkout
@@ -805,6 +810,8 @@ class Records:
         if entry is not None and entry["producer"] == producer:
             if not tree.within(source) or entry["source"] != tree.rel(source):
                 return False
+            if recipe is not None and entry.get("recipe") != recipe:
+                return False
             now = stamp(source)
             if entry.get("source-stamp") == now:
                 return True
@@ -816,7 +823,7 @@ class Records:
         return os.stat(output).st_mtime >= os.stat(source).st_mtime
 
     def wrote(self, output: Path, producer: str, source: Path, taken: Consumed | None = None,
-              written: str | None = None) -> None:
+              written: str | None = None, *, recipe: str | None = None) -> None:
         """Enter a file just written (or, in an adoption, just found to be
         what the tool would write): made of the image as it was read
         (`taken`), and with the digest of the bytes written (`written`).
@@ -828,6 +835,8 @@ class Records:
         tree.outputs[tree.rel(output)] = {"producer": producer, "source": tree.rel(source),
                                           "digest": digest(output) if written is None else written,
                                           "source-digest": taken.digest, "source-stamp": list(taken.stamp)}
+        if recipe is not None:
+            tree.outputs[tree.rel(output)]["recipe"] = recipe
         tree.dirty = True
 
     def incomplete(self, output: Path, producer: str, source: Path) -> bool:

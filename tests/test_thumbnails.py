@@ -1124,11 +1124,11 @@ class OwnershipTests(unittest.TestCase):
 
 
 
-# cwebp -quiet -q 85 <image> -o <companion>: a stand-in that writes what a
-# conversion depends on, the image's name and bytes.
+# cwebp <options> <image> -o <companion>: a stand-in that writes what a
+# conversion depends on, the image's name and bytes. The image is the
+# argument before -o.
 CWEBP = """#!/bin/sh
-image=$4
-while [ "$1" != "-o" ]; do shift; done
+while [ "$1" != "-o" ]; do image=$1; shift; done
 { printf '%s:' "$(basename "$image")"; cat "$image"; } > "$2"
 """
 
