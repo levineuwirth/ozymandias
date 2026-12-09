@@ -25,6 +25,12 @@ Escape goes back to the work's page, by history only when the reader came
 from it (history.back() left the site, or did nothing in a new tab); a
 page's SVG is inlined without scripts, handlers or javascript: links.
 
+The checks that need the music to play (first Play, Space on the Play
+button, following) are skipped in Firefox where it has no audio output:
+headless, without a sound server, its media sink fails
+(NS_ERROR_DOM_MEDIA_MEDIASINK_ERR) and nothing plays. A probe decides,
+and names the reason in the skip; Chromium must always play.
+
     RUN_BROWSER_TESTS=1 python -m unittest tests.test_browser_score -v
 """
 
@@ -40,6 +46,23 @@ from tests._browser import (BROWSERS, SITE, FakeNetwork, check_site, enforcing_c
                             require_playwright, requires_browser, site_server)
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch, route, site_yaml
+
+
+# A tenth of a second of silence, as a WAV, played on a blank page: ''
+# when the browser plays it, or why not.
+AUDIO_PROBE = """async () => {
+    const rate = 8000, n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    const a = new Audio(URL.createObjectURL(new Blob([buf], {type: 'audio/wav'})));
+    try { await a.play(); } catch (e) { return 'play() refused: ' + (e && e.name || e); }
+    await new Promise(r => setTimeout(r, 500));
+    if (a.error) return 'media error ' + a.error.code + (a.error.message ? ': ' + a.error.message : '');
+    return a.ended || a.currentTime > 0 ? '' : 'it never advanced';
+}"""
 
 
 def timing(work: str) -> dict:
@@ -92,6 +115,23 @@ class ScoreReader(unittest.TestCase):
                 else {"firefox_user_prefs": {"media.autoplay.default": 0}}
             cls.browsers[name] = getattr(playwright, name).launch(**options)
             cls.addClassCleanup(cls.browsers[name].close)
+        cls.silent_because = {}
+        for name, browser in cls.browsers.items():
+            context = browser.new_context()
+            try:
+                cls.silent_because[name] = context.new_page().evaluate(AUDIO_PROBE)
+            finally:
+                context.close()
+        if cls.silent_because.get("chromium"):
+            raise AssertionError(f"Chromium played nothing ({cls.silent_because['chromium']}): "
+                                 "its playback checks have no fallback")
+
+    def needs_audio(self, browser: str) -> None:
+        """Skip a check that needs the music to play where this browser
+        cannot play it: Firefox alone (setUpClass holds Chromium to it)."""
+        if self.silent_because.get(browser):
+            self.skipTest(f"{browser} plays no audio here ({self.silent_because[browser]}): "
+                          "headless without a sound server")
 
     def reader(self, browser: str, work: str, query: str = "", *, touch: bool = False,
                init: str = "", routes: dict | None = None, answers: dict | None = None):
@@ -147,6 +187,7 @@ class ScoreReader(unittest.TestCase):
         for browser in BROWSERS:
             deep = deep_page(self.other_timing)
             with self.subTest(browser=browser, arrived=f"?p={deep}"):
+                self.needs_audio(browser)
                 page, _ = self.reader(browser, self.other, f"?p={deep}")
                 self.assertEqual(self.folio(page), deep)
                 page.click(".score-follow-play")
@@ -157,6 +198,7 @@ class ScoreReader(unittest.TestCase):
                 page.click(".score-follow-play")
                 self.playing(page, False)
             with self.subTest(browser=browser, arrived="the last movement, then Play"):
+                self.needs_audio(browser)
                 page, _ = self.reader(browser, self.other)
                 last = len(self.other_timing["movements"]) - 1
                 mvt = page.locator(".score-reader-mvt").nth(last)
@@ -189,6 +231,7 @@ class ScoreReader(unittest.TestCase):
                 self.expect(page.locator("#score-folio")).to_have_text(
                     re.compile(rf"^{self.work_timing['measures'][bar][0]} / "))
             with self.subTest(browser=browser, control="Play button"):
+                self.needs_audio(browser)
                 folio = self.folio(page)
                 page.focus(".score-follow-play")
                 page.keyboard.press("Space")
@@ -403,6 +446,7 @@ class ScoreReader(unittest.TestCase):
         for browser in BROWSERS:
             for setting, want in (("the site's", "auto"), ("none", "smooth")):
                 with self.subTest(browser=browser, reduce_motion=setting):
+                    self.needs_audio(browser)
                     page, _ = self.reader(browser, self.other,
                                           init=record + (site if setting == "the site's" else ""))
                     page.click(".score-follow-play")
