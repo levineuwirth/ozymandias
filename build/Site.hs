@@ -1639,10 +1639,11 @@ rules = do
 --   * Blog, poetry, and fiction entries can in principle carry figures and
 --     score fragments; none currently do, and neither section has a
 --     figures/ directory. Add them to 'figureDep' if that changes.
---   * Backlinks and Related come from per-page files that the Makefile
---     writes between the two compile passes (build/FooterData.hs), so the
---     first pass renders the previous build's, and @make watch@ and dev
---     builds render the last production build's.
+--   * Backlinks, Related and a piece's detail of the tag map come from
+--     per-page files that the Makefile writes between the two compile
+--     passes (build/FooterData.hs), so the first pass renders the previous
+--     build's, and @make watch@ and dev builds render the last production
+--     build's Backlinks and Related (the map, their own: 'Tags.pageMapContext').
 
 -- ---------------------------------------------------------------------------
 -- Collections (blog / poetry / fiction landing pages)

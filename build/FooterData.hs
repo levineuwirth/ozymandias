@@ -36,7 +36,9 @@ module FooterData
     ( footerRules
     , footerDepsField
     , footerEntries
+    , footerPart
     , footerKey
+    , recordTagMapPieces
     , maxRelated
     , normaliseUrl
     , writeFooterData
@@ -169,45 +171,79 @@ footerDepsField = field "footer-deps" $ \item -> do
 -- | One part (@"backlinks"@ or @"related"@) of the page's entries; empty
 -- when the page has no file.
 footerEntries :: Aeson.FromJSON v => String -> Item a -> Compiler [v]
-footerEntries part item = do
+footerEntries part item = fromMaybe [] <$> footerPart part item
+
+-- | One part of the page's file (@"map"@ has no list), or Nothing when the
+-- page has no file or the file has no such part.
+footerPart :: Aeson.FromJSON v => String -> Item a -> Compiler (Maybe v)
+footerPart part item = do
     mRoute <- getRoute (itemIdentifier item)
     case mRoute of
-        Nothing -> return []
+        Nothing -> return Nothing
         Just r  -> do
             let ident = footerIdentifier (footerKey r)
             universe <- compilerUniverse <$> compilerAsk
             if ident `Set.notMember` universe
-                then return []
+                then return Nothing
                 else do
                     body <- loadBody ident :: Compiler String
                     case Aeson.eitherDecodeStrict (TE.encodeUtf8 (T.pack body)) of
                         Left err  -> fail ("footer data " ++ toFilePath ident ++ ": " ++ err)
                         Right obj -> case Aeson.fromJSON <$> KeyMap.lookup (Key.fromString part) obj of
-                            Nothing                -> return []
-                            Just (Aeson.Success v) -> return v
+                            Nothing                -> return Nothing
+                            Just (Aeson.Success v) -> return (Just v)
                             Just (Aeson.Error err) -> fail ("footer data " ++ toFilePath ident ++ ": " ++ err)
+
+-- ---------------------------------------------------------------------------
+-- The tag map's drawings
+-- ---------------------------------------------------------------------------
+
+-- | Each piece's detail of the tag map, as the first pass drew it
+-- ('Tags.tagMapRules'), for the split to put in the piece's file.
+--
+-- The drawings are one item, built from every tagged page, so it is
+-- recompiled whenever any tagged page changes, and a page that loaded its
+-- drawing from it recompiled with it: one sentence of one essay recompiled
+-- every essay (audit 2026-12-08, H05). Put in each piece's own file, a
+-- drawing reaches its page only when it changes. The file is a dot file,
+-- which Hakyll does not read, and only a production build writes it: a
+-- dev build's map has the drafts on it.
+tagMapPiecesFile :: FilePath
+tagMapPiecesFile = "data/.tag-map-pieces.json"
+
+-- | (key, drawing, the tags it is filed under as links), for each piece.
+recordTagMapPieces :: [(String, String, String)] -> IO ()
+recordTagMapPieces pieces = do
+    createDirectoryIfMissing True "data"
+    _ <- writeIfChanged tagMapPiecesFile $ BL.toStrict $ Aeson.encode $ Map.fromList
+             [ (k, Map.fromList [("svg" :: String, svg), ("filed", filed)]) | (k, svg, filed) <- pieces ]
+    return ()
 
 -- ---------------------------------------------------------------------------
 -- The split (@site footer-data@)
 -- ---------------------------------------------------------------------------
 
--- | Split @<site>/data/backlinks.json@ (written by the first compile pass)
--- and @data/similar-links.json@ (written by @tools/embed.py@) into the
--- per-page files. A missing input counts as empty. Prints how many files
+-- | Split @<site>/data/backlinks.json@ (written by the first compile pass),
+-- @data/similar-links.json@ (written by @tools/embed.py@) and, with the
+-- tag-map switch, 'tagMapPiecesFile' (the first pass) into the per-page
+-- files. A missing input counts as empty. Prints how many files
 -- it rewrote, which is how many pages the second pass will recompile for
 -- their footers. Without the similar-links switch a leftover
 -- @data/similar-links.json@ is not read, and every page's Related empties.
-writeFooterData :: Bool -> FilePath -> IO ()
-writeFooterData similarLinks siteDir = do
+writeFooterData :: Bool -> Bool -> FilePath -> IO ()
+writeFooterData similarLinks tagMap siteDir = do
     backlinks <- readMap (siteDir </> "data/backlinks.json")
     similar   <- if similarLinks then readMap "data/similar-links.json" else return Map.empty
+    drawings  <- if tagMap then readDrawings else return Map.empty
     let related = Map.mapKeys (normaliseUrl . T.unpack) similar
-        keys    = Set.union (Set.fromList (map T.unpack (Map.keys backlinks)))
-                            (Map.keysSet related)
-        entry k = Aeson.object
+        keys    = Set.unions [ Set.fromList (map T.unpack (Map.keys backlinks))
+                             , Map.keysSet related, Map.keysSet drawings ]
+        -- A page off the map has no "map" at all, so that the files of a
+        -- site without the map are what they were before it had one.
+        entry k = Aeson.object $
             [ "backlinks" Aeson..= Map.findWithDefault [] (T.pack k) backlinks
             , "related"   Aeson..= map dropScore (take maxRelated (Map.findWithDefault [] k related))
-            ]
+            ] ++ [ "map" Aeson..= d | Just d <- [Map.lookup k drawings] ]
     createDirectoryIfMissing True footerDir
     -- A file whose key has no entries any more is emptied, not deleted.
     existing <- filter ((== ".json") . takeExtension) <$> listDirectory footerDir
@@ -221,6 +257,15 @@ writeFooterData similarLinks siteDir = do
     noEntries = [] :: [Aeson.Value]
     dropScore (Aeson.Object o) = Aeson.Object (KeyMap.delete "score" o)
     dropScore v                = v
+
+-- | 'tagMapPiecesFile', or nothing before the first production build that
+-- drew the map.
+readDrawings :: IO (Map String Aeson.Value)
+readDrawings = do
+    exists <- doesFileExist tagMapPiecesFile
+    if not exists then return Map.empty else do
+        r <- Aeson.eitherDecodeFileStrict tagMapPiecesFile
+        either (\e -> ioError (userError ("footer-data: " ++ tagMapPiecesFile ++ ": " ++ e))) return r
 
 readMap :: FilePath -> IO (Map T.Text [Aeson.Value])
 readMap path = do

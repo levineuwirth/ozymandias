@@ -35,7 +35,7 @@ module Tags
     ) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (forM, forM_, when)
+import Control.Monad (forM, forM_, unless, when)
 import Data.Char  (isSpace, toLower, toUpper)
 import qualified Data.Function as F
 import Data.List  (groupBy, intercalate, isPrefixOf, isSuffixOf, nub, sort, sortBy)
@@ -47,7 +47,8 @@ import qualified Data.Set as Set
 import Data.Time  (UTCTime (..), toGregorian)
 import qualified Data.Text as T
 import Hakyll hiding (escapeHtml)
-import Utils (escapeHtml, inDefault, writerlyDate)
+import Utils (escapeHtml, inDefault, isDevBuild, writerlyDate)
+import FooterData (footerKey, footerPart, recordTagMapPieces)
 import Config     (SiteConfig (..), Portal (..), Section (..), loadConfig, switchOn, tagDisplayName)
 import System.Directory (doesFileExist)
 import System.FilePath (dropFileName, takeFileName)
@@ -608,18 +609,40 @@ loadTagMaps = read . itemBody <$> load tagMapId
 --   that is not on the map. A page whose template has no shared footer,
 --   such as the projects index (vita's projects.html, a list rather than a
 --   piece), has nowhere to show it and is not given this context.
+--
+--   A production build reads the drawing from the page's own footer file
+--   (build/FooterData.hs), which changes only when the drawing does: the
+--   drawings item changes whenever any tagged page does, and every page
+--   that loaded from it recompiled with it (audit 2026-12-08, H05). The
+--   first pass shows the last build's drawing, and the second the new one,
+--   as with Backlinks and Related. A dev build, whose map has the drafts on
+--   it and whose files are never written, loads from the item.
 pageMapContext :: Context String
 pageMapContext =
-       field "page-map" (\i -> entry i >>= loadSnapshotBody tagMapId . ("svg " ++))
-    <> field "page-map-filed" (\i -> entry i >>= loadSnapshotBody tagMapId . ("filed " ++))
+       field "page-map" (fmap fst . entry)
+    <> field "page-map-filed" (fmap snd . entry)
     <> field "tag-map" (fmap (const "page") . entry)
   where
     entry item = do
         cfg <- loadConfig
         if not (switchOn cfg "tag-map") then noResult "no tag map" else do
-            onMap <- lines <$> loadSnapshotBody tagMapId "pieces"
-            let pid = toFilePath (itemIdentifier item)
-            if pid `elem` onMap then return pid else noResult "not on the map"
+            dev <- unsafeCompiler isDevBuild
+            if dev then fromDrawings item else fromFooter item
+    fromDrawings item = do
+        onMap <- lines <$> loadSnapshotBody tagMapId "pieces"
+        let pid = toFilePath (itemIdentifier item)
+        if pid `notElem` onMap then noResult "not on the map" else
+            (,) <$> loadSnapshotBody tagMapId ("svg " ++ pid)
+                <*> loadSnapshotBody tagMapId ("filed " ++ pid)
+    fromFooter item = do
+        drawn <- footerPart "map" item :: Compiler (Maybe (Map.Map String String))
+        case drawn of
+            Just d | Just svg <- Map.lookup "svg" d -> return (svg, Map.findWithDefault "" "filed" d)
+            _ -> noResult "not on the map"
+
+-- | The tags a piece is filed under on the map, as links.
+filedLinks :: [(String, String)] -> String
+filedLinks = intercalate " \183 " . map tagLink
 
 -- | A tag as a link, by its name and URL.
 tagLink :: (String, String) -> String
@@ -668,8 +691,16 @@ tagMapRules tags baseCtx = do
                          | p <- pieces, Just svg <- [renderPieceMap layout (mpId p)] ]
             forM_ drawn $ \(pid, svg, filed) -> do
                 _ <- makeItem svg >>= saveSnapshot ("svg " ++ pid)
-                makeItem (intercalate " \183 " (map tagLink filed)) >>= saveSnapshot ("filed " ++ pid)
+                makeItem (filedLinks filed) >>= saveSnapshot ("filed " ++ pid)
             _ <- makeItem (unlines [ pid | (pid, _, _) <- drawn ]) >>= saveSnapshot "pieces"
+            -- For the pieces' own files ('pageMapContext'), by their pages'
+            -- keys; not from a dev build, whose map has the drafts on it.
+            dev <- unsafeCompiler isDevBuild
+            unless dev $ do
+                keyed <- forM drawn $ \(pid, svg, filed) -> do
+                    r <- getRoute (fromFilePath pid)
+                    return [ (footerKey rt, svg, filedLinks filed) | Just rt <- [r] ]
+                unsafeCompiler (recordTagMapPieces (concat keyed))
             makeItem $ show $ ("", renderMap layout Nothing)
                 : [ (mtTag t, renderMap layout (Just (mtTag t))) | t <- mapTags ]
     create ["map/index.html"] $ do

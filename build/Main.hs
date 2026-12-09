@@ -151,7 +151,7 @@ main = do
             dev <- isDevBuild
             when dev $ fail "footer-data: production builds only (a dev build's backlinks include drafts)"
             cfg <- readSiteConfig
-            writeFooterData (switchOn cfg "similar-links") (outputDirFor False)
+            writeFooterData (switchOn cfg "similar-links") (switchOn cfg "tag-map") (outputDirFor False)
         _ -> do
             dev <- isDevBuild
             let conf = siteConfigurationFor dev

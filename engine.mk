@@ -265,10 +265,12 @@ build-locked: engine-committed
 # embed.py, behind the similar-links switch, reads _site/**/*.html and
 # writes back into data/: similar-links.json and, with semantic-search on,
 # the semantic-index.bin / semantic-meta.json pair (copied into _site/data/ by a Hakyll match
-# rule). Then `site footer-data` splits similar-links.json and stage 1's
-# _site/data/backlinks.json into one file per page under data/footer/,
-# rewriting only the files whose entries changed (build/FooterData.hs,
-# audit H01). It runs whether or not embed.py did: backlinks need it too.
+# rule). Then `site footer-data` splits similar-links.json, stage 1's
+# _site/data/backlinks.json and, with the tag-map switch, stage 1's map
+# drawings (data/.tag-map-pieces.json) into one file per page under
+# data/footer/, rewriting only the files whose entries changed
+# (build/FooterData.hs, audit H01, and 2026-12-08 H05). It runs whether or
+# not embed.py did: backlinks and the map need it too.
 #
 # It used to run AFTER the only compile pass, which meant every one of
 # those three outputs reached the VPS exactly one build late: the

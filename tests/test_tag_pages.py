@@ -90,10 +90,16 @@ class TagPages(unittest.TestCase):
                         PLAIN | {"source": "content/undated-many.md", "route": "undated-many.html"}],
             switches={"tag-map": True, "library": True})
         (root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
-        # A production build: drafts are withheld (Drafts.hs).
-        cls.done = subprocess.run([str(cls.binary), "rebuild"], cwd=root,
-                                  env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                                  capture_output=True, text=True, timeout=240)
+        # A production build: drafts are withheld (Drafts.hs). As make build
+        # runs it: a piece's detail of the map reaches its page through its
+        # footer file, which footer-data writes from the first pass's
+        # drawings, and the second pass renders (FooterData.hs).
+        for command in ("rebuild", "footer-data", "build"):
+            cls.done = subprocess.run([str(cls.binary), command], cwd=root,
+                                      env=script_env(SITE_ENV="production", SITE_THREADS="1"),
+                                      capture_output=True, text=True, timeout=240)
+            if cls.done.returncode:
+                break
 
     def read(self, rel: str) -> str:
         return (self.root / "_site" / rel).read_text(encoding="utf-8")

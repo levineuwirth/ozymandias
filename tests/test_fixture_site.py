@@ -223,6 +223,86 @@ class CacheRecord(unittest.TestCase):
 
 
 @requires_cabal
+class Incremental(unittest.TestCase):
+    """What a build after an edit recompiles, on the full profile's site:
+    the edit's own pages and the lists that show them, not the pages beside
+    them (audit 2026-12-08, H03, H04, H05)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="fixture-incremental-")
+        self.addCleanup(tmp.cleanup)
+        self.site = Path(tmp.name) / "site"
+        full = next(b for b in fixture_variants.builds() if b.name == "full")
+        fixture_variants.copy_site(full, self.site, ENGINE)
+        self.binary = str(site_binary())
+        self.env = script_env(SITE_ENV="production", SITE_ROOT=str(self.site), SITE_BINARY=self.binary)
+
+    def run_site(self, *args):
+        done = subprocess.run([self.binary, *args], cwd=self.site, env=self.env,
+                              capture_output=True, text=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-3000:])
+        return done.stdout
+
+    def make_build(self):
+        """The items the build compiled, as make build's three stages run
+        (embedding aside): a pass, the footer files, and a second pass."""
+        first = self.run_site("build")
+        self.run_site("footer-data")
+        second = self.run_site("build")
+        return {line.split("updated ", 1)[1].strip()
+                for line in (first + second).splitlines() if "  updated " in line}
+
+    def edit(self, rel, old, new):
+        path = self.site / rel
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_an_edit_recompiles_its_own_page_not_the_pieces_beside_it(self):
+        self.make_build()
+        on_the_map = (self.site / "_site/essays/long/index.html").read_text(encoding="utf-8")
+        self.assertIn('id="on-the-map"', on_the_map)
+        # One sentence of one essay, no tag changed: the map is the same.
+        self.edit("content/essays/short.md", "\n\n", "\n\nOne sentence more.\n\n")
+        updated = self.make_build()
+        self.assertIn("content/essays/short.md", updated)
+        for other in ("content/essays/long/index.md", "content/essays/capabilities/index.md"):
+            self.assertNotIn(other, updated)
+        self.assertEqual((self.site / "_site/essays/long/index.html").read_text(encoding="utf-8"), on_the_map)
+        # A photograph's caption, which is on no essay's map.
+        self.edit("content/photography/lone-frame.md", 'location: "Example Town"', 'location: "Example City"')
+        updated = self.make_build()
+        self.assertFalse({u for u in updated if u.startswith("content/essays/")}, updated)
+        # A tag added does move the map, and the pieces' drawings with it.
+        self.edit("content/essays/short.md", "tags: [", "tags: [incremental-probe, ")
+        self.make_build()
+        self.assertIn("incremental-probe", (self.site / "_site/essays/short.html").read_text(encoding="utf-8"))
+
+    def test_a_withheld_draft_s_figures_recompile_nothing(self):
+        draft = self.site / "content/essays/draft-probe"
+        (draft / "figures").mkdir(parents=True)
+        (draft / "index.md").write_text("---\ntitle: Draft Probe\ndate: 2026-05-01\ndraft: true\n---\n\nBody.\n",
+                                        encoding="utf-8")
+        (draft / "figures/chart.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+        self.make_build()
+        updated = self.make_build()
+        self.assertFalse({u for u in updated if u.startswith("content/")}, updated)
+        self.assertFalse((self.site / "_site/essays/draft-probe").exists())
+
+    def test_a_new_photograph_reaches_its_year(self):
+        self.make_build()
+        source = (self.site / "content/photography/lone-frame.md").read_text(encoding="utf-8")
+        (self.site / "content/photography/probe-frame.md").write_text(
+            source.replace("title: Lone Frame", "title: Probe Frame")
+                  .replace("captured: 2026-04-24", "captured: 2025-06-15"), encoding="utf-8")
+        self.make_build()
+        year = (self.site / "_site/photography/by-year/2025/index.html").read_text(encoding="utf-8")
+        self.assertIn("Probe Frame", year)
+        self.assertIn("/photography/by-year/2025/",
+                      (self.site / "_site/photography/by-year/index.html").read_text(encoding="utf-8"))
+
+
+@requires_cabal
 @unittest.skipUnless(shutil.which("pagefind"), "pagefind not on PATH")
 @unittest.skipUnless(shutil.which("gpg") and shutil.which("gpgconf"), "gpg not on PATH (the signing switch)")
 class FixtureBuilds(unittest.TestCase):
