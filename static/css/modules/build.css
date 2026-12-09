@@ -108,12 +108,30 @@
 }
 
 
-/* Build info dl */
+/* Build info dl. Its columns did not shrink: on a phone the values ran
+   off the right edge, or were cut off by the collapsed section's
+   overflow: hidden (audit 2026-12-08, A03). The frame is a container, so
+   the stacking follows the text size the reader chose, which a media
+   query's rem does not. */
+.build-meta-frame {
+    container: build-meta / inline-size;
+}
+
 .build-meta {
     display: grid;
-    grid-template-columns: 12rem 1fr;
+    grid-template-columns: 12rem minmax(0, 1fr);
     gap: 0.25rem 1rem;
     font-size: 0.95em;
+}
+
+@container build-meta (width < 30rem) {
+    .build-meta {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0;
+    }
+    .build-meta dd + dt {
+        margin-top: 0.5rem;
+    }
 }
 
 
@@ -126,6 +144,8 @@
 
 .build-meta dd {
     margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
 

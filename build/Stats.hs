@@ -370,9 +370,12 @@ table headers rows mFoot =
         H.tr H.! A.class_ "build-total" $ mapM_ H.td cells
 
 -- | Two-column metadata block: each pair becomes a @<dt>/<dd>@ entry. Values
--- are 'H.Html' to allow mixing links and plain text.
+-- are 'H.Html' to allow mixing links and plain text. The frame is the
+-- container the stylesheet measures: where the two columns do not fit, at
+-- the reader's text size, each value goes under its label (audit
+-- 2026-12-08, A03).
 dl :: [(String, H.Html)] -> H.Html
-dl pairs = H.dl H.! A.class_ "build-meta" $
+dl pairs = H.div H.! A.class_ "build-meta-frame" $ H.dl H.! A.class_ "build-meta" $
     mapM_ (\(k, v) -> do H.dt (H.toHtml k); H.dd v) pairs
 
 -- ---------------------------------------------------------------------------

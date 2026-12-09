@@ -21,6 +21,12 @@
 ------------------------------------------------------------------ */
 
 .score-reader-bar {
+    /* Its controls give way by the bar's width in rem, which moves with
+       the reader's text size: px breakpoints let the larger sizes squeeze
+       the way back to nothing and push Zoom off the bar (audit
+       2026-12-08, A06). The thresholds are what the controls take at any
+       size, with room left for the title. */
+    container: score-bar / inline-size;
     position: fixed;
     top: 0; left: 0; right: 0;
     z-index: 100;
@@ -71,6 +77,7 @@
 
 .score-reader-back {
     display: block;
+    min-width: 4rem;
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-muted);
@@ -448,9 +455,10 @@
 
 
     /* Swipe replaces them; at this width they would sit on the music. */
-    .score-reader-nav { display: none; }
+    .score-reader-nav { display: none; }}
 
 
+@container score-bar (width < 28rem) {
     .score-reader-zoom { display: none; }}
 
 
@@ -583,15 +591,15 @@
 }
 
 
-@media (max-width: 1100px) {
+@container score-bar (width < 50rem) {
     .score-follow-label { display: none; }}
 
 
-@media (max-width: 760px) {
+@container score-bar (width < 37rem) {
     .score-follow-seek { display: none; }}
 
 
-@media (max-width: 540px) {
+@container score-bar (width < 23.5rem) {
     .score-follow-time { display: none; }}
 
 

@@ -562,10 +562,19 @@ a.comp-mvt-row:focus-visible .comp-mvt-leader {
 @media (max-width: 680px) {
     .page-shell > #markdownBody.composition {
         padding-top: 2rem;
-    }
+    }}
 
 
+/* By the page's width in rem, not the window's in px: the score's page
+   and the title side by side need about 30rem, at any text size. A px
+   breakpoint left the title one letter wide, and the page wider than the
+   window, above 680px at the default size and up to 960px at the largest
+   (audit 2026-12-08, A06). */
+.page-shell > #markdownBody.composition {
+    container: composition / inline-size;
+}
 
+@container composition (width < 30rem) {
     .comp-head--with-score {
         grid-template-columns: minmax(0, 1fr);
         gap: 2.25rem;

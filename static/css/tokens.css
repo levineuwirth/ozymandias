@@ -95,26 +95,33 @@
    JS; tests/test_css_tokens.py fails on one not listed here.
 
      media      max-width   540px  phones: the header's second row (below),
-                                   tables, cards, the score reader's clock
+                                   tables, cards
      media      min-width   541px  wider than a phone: a card's header
                                    wraps under a long dateline, and its
                                    license stacks under the date
-     media      max-width   640px  the score reader's narrow gutter
+     media      max-width   640px  the score reader's narrow gutter, and
+                                   its page-turn arrows go
      media      max-width   680px  one column: the body takes the width,
-                                   the footer stacks, the PDF frame shortens
+                                   the footer stacks, the PDF frame shortens,
+                                   a composition's head loses its padding
      media      min-width   681px  with 900px, the band where the TOC is
                                    gone and the body spans the whole grid
-     media      max-width   760px  the score reader drops its seek bar
      media      max-width   900px  the TOC hides, the frontmatter stacks
-     media      max-width  1100px  the score reader drops its follow label
+     container  width <     50rem  score-bar: the follow label goes
      container  width <   47.5rem  site-nav: the links wrap into two rows
+     container  width <     37rem  score-bar: the seek bar goes
+     container  width <     30rem  composition: the score's page under the
+                                   title, not beside it; build-meta: each
+                                   value under its label
+     container  width <     28rem  score-bar: zoom goes
+     container  width <   23.5rem  score-bar: the clock goes
      container  width <=    32rem  site-nav: the narrow nav
      container  width >=    34rem  page-meta-footer: with the map, the
                                    record and map side by side, the rest
                                    in the row or on centered lines below
 
-   The page's own are 540, 680 and 900px; the score reader's 640, 760
-   and 1100px follow what fits in its toolbar, not the page's columns.
+   The page's own are 540, 680 and 900px. The score reader's toolbar
+   gives way by its own width (score-bar), from what its controls take.
    The container queries are in rem, so they move with the reader's text
    size; the media queries do not. Margin notes have no breakpoint:
    sidenotes.js measures the room. */
