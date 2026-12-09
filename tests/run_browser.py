@@ -61,10 +61,25 @@ def _stop(signum, frame):
     raise Stopped(signum)
 
 
+def homes() -> dict[str, Path]:
+    """Each module by name, with the directory it is run from: the engine's
+    tests, and the site's own beside them, which went unrun (audit
+    2026-12-08, T02). A name in both would be two modules under one, and is
+    refused."""
+    found: dict[str, Path] = {}
+    roots = [TESTS_ROOT] if SITE_ROOT == TESTS_ROOT.resolve() else [TESTS_ROOT, SITE_ROOT]
+    for root in roots:
+        for path in sorted((root / "tests").glob("test_browser_*.py")):
+            if path.stem in found:
+                raise SystemExit(f"run_browser: {path.stem} is both the engine's and the site's; rename one")
+            found[path.stem] = root
+    return found
+
+
 def modules(names: list[str]) -> list[str]:
     """The modules to run: all, or those named, each once (with or without
     the "test_browser_" prefix, a name is one module)."""
-    found = sorted(p.stem for p in (TESTS_ROOT / "tests").glob("test_browser_*.py"))
+    found = sorted(homes())
     if not names:
         return found
     wanted = []
@@ -142,11 +157,15 @@ def main() -> int:
     mem_wait = float(os.environ.get("BROWSER_MEM_WAIT", "300"))
     grace = float(os.environ.get("BROWSER_STOP_GRACE", "30"))
     todo = modules(sys.argv[1:])
+    home = homes()
     took = recorded()
     # Longest first, so the long ones do not start last; unknown ones first of all.
     todo.sort(key=lambda m: -took.get(m, float("inf")))
+    # A site's module imports the engine's helpers (tests._browser), as
+    # `make test` has it: the engine's directory comes first on the path.
+    pythonpath = os.pathsep.join(filter(None, [str(TESTS_ROOT), os.environ.get("PYTHONPATH")]))
     env = dict(os.environ, RUN_BROWSER_TESTS="1", BROWSER_HARNESS_GRACE=f"{grace / 3:g}",
-               SITE_ROOT=str(SITE_ROOT))
+               SITE_ROOT=str(SITE_ROOT), PYTHONPATH=pythonpath)
     durations = ["--durations=10"] if os.environ.get("BROWSER_TIMINGS") == "1" else []
     running: dict[str, tuple[subprocess.Popen, float, object]] = {}
     results: dict[str, tuple[int, float]] = {}
@@ -181,7 +200,7 @@ def main() -> int:
                 # which loading by name reports as an error.
                 proc = subprocess.Popen([sys.executable, "-m", "unittest", "discover", "-v", *durations,
                                          "-s", "tests", "-p", f"{m}.py"],
-                                        cwd=TESTS_ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                        cwd=home[m], env=env, stdout=log, stderr=subprocess.STDOUT,
                                         text=True, start_new_session=True)
                 running[m] = (proc, time.monotonic(), log)
             time.sleep(0.5)

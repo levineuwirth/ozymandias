@@ -146,6 +146,30 @@ class RunBrowser(unittest.TestCase):
         with self.assertRaises(SystemExit):
             runner.modules(["no_such_module"])
 
+    def test_a_site_s_own_modules_are_run_too(self) -> None:
+        # Only the engine's were found, and the site's were never run
+        # (audit 2026-12-08, T02). A site module imports the engine's
+        # helpers, as the real ones do.
+        site = self.tmp / "site"
+        (site / "tests").mkdir(parents=True)
+        (self.tmp / "tests" / "__init__.py").write_text("")
+        (self.tmp / "tests" / "_shared.py").write_text("WORD = 'engine'\n")
+        (self.tmp / "tests" / "test_browser_fake.py").unlink()
+        (site / "tests" / "test_browser_own.py").write_text(
+            "import os, pathlib, unittest\nfrom tests._shared import WORD\n"
+            "class Own(unittest.TestCase):\n    def test_it(self):\n"
+            "        pathlib.Path(os.environ['FAKE_MARK']).write_text(WORD + ' ' + os.getcwd())\n")
+        proc = self.runner(SITE_ROOT=str(site))
+        out, _ = proc.communicate(timeout=60)
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertEqual(self.mark.read_text(), f"engine {site}")
+        (site / "tests" / "test_browser_fake.py").write_text("")
+        (self.tmp / "tests" / "test_browser_fake.py").write_text("")
+        proc = self.runner("fake", SITE_ROOT=str(site))
+        out, _ = proc.communicate(timeout=60)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("both the engine's and the site's", out)
+
     def test_the_memory_floor_holds_with_nothing_running(self) -> None:
         proc = self.runner(BROWSER_MIN_FREE_GB="1e9", BROWSER_MEM_WAIT="1")
         out, _ = proc.communicate(timeout=30)
