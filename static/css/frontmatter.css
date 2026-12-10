@@ -22,6 +22,17 @@
    off-axis 1fr cell and visibly slide right). The padding
    mirrors #content's `2rem var(--page-padding)` so the
    header aligns with the body below. */
+/* The head of an essay, a post, a reading or a photo series: frontmatter,
+   tailmatter and the divider, in a section the h1 names. Out of <main>
+   and out of any landmark they were text a landmark tour never reached
+   (audit 2026-12-08, A09: axe's `region`). A flex column, as the page
+   shell is, so its parts lay out as they did as the shell's children. */
+.essay-head {
+    display: flex;
+    flex-direction: column;
+}
+
+
 .essay-frontmatter {
     display: grid;
     grid-template-columns:

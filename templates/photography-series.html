@@ -1,3 +1,4 @@
+<section class="essay-head" aria-labelledby="page-title">
 <!-- A05: neutral element — see templates/essay.html. -->
 <div class="essay-frontmatter photo-series-frontmatter">
     $if(photo-url)$
@@ -12,7 +13,7 @@
     $endif$
 
     <div class="frontmatter-title">
-        <h1 class="page-title">$title$</h1>
+        <h1 class="page-title" id="page-title">$title$</h1>
         $if(photography-tags)$
         <div class="meta-row meta-tags">
             $for(photography-tags)$$if(tag-url)$<a class="meta-tag" href="$tag-url$">$tag-name$</a>$else$<span class="meta-tag">$tag-name$</span>$endif$$endfor$
@@ -55,6 +56,7 @@
 <div class="content-divider content-divider--frontmatter">
     $if(switch-new)$<a href="/new.html" class="content-divider-logo"><span class="visually-hidden">New</span></a>$else$<span class="content-divider-logo" aria-hidden="true"></span>$endif$
 </div>
+</section>
 
 <div id="content">
     <main id="markdownBody" data-pagefind-body>

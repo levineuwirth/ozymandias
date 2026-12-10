@@ -25,7 +25,7 @@
        Site nav is the first `body > header` (templates/partials/nav.html):
        a site's banner after it, a header of its own or not, is the site's
        to print or to hide. The
-       essay frontmatter is `.page-shell > .essay-frontmatter`
+       essay frontmatter is `.page-shell > .essay-head > .essay-frontmatter`
        (essay/blog-post/reading templates — a <div> since A05) and MUST
        stay visible: its <h1> is the page title.
 
@@ -106,6 +106,13 @@
     .page-shell {
         display: block !important;
         min-height: 0 !important;
+    }
+
+
+    /* As the shell: its parts are blocks again, their margins meeting as
+       they did before the head had a wrapper. */
+    .essay-head {
+        display: block !important;
     }
 
 

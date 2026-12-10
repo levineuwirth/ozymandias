@@ -1,9 +1,10 @@
 $if(switch-reading-progress)$<div id="reading-progress" aria-hidden="true" data-read-progress></div>$endif$
+<section class="essay-head" aria-labelledby="page-title">
 <!-- A05: neutral element — see templates/essay.html. -->
 <div class="essay-frontmatter essay-frontmatter--reading"$if(standing)$ data-standing$endif$>
     $if(standing)$$else$<div class="frontmatter-mark-slot frontmatter-mark-slot--left">$monogramSvg$</div>$endif$
     <div class="frontmatter-title">
-        <h1 class="page-title">$title$</h1>
+        <h1 class="page-title" id="page-title">$title$</h1>
         $if(subtitle)$<p class="essay-subtitle">$subtitle$</p>$endif$
         $if(sequence-title)$<p class="reading-sequence">from <a href="$sequence-url$">$sequence-title$</a></p>$endif$
         $partial("templates/partials/metadata-header.html")$
@@ -26,6 +27,7 @@ $if(switch-reading-progress)$<div id="reading-progress" aria-hidden="true" data-
 <div class="content-divider content-divider--frontmatter">
     $if(switch-new)$<a href="/new.html" class="content-divider-logo"><span class="visually-hidden">New</span></a>$else$<span class="content-divider-logo" aria-hidden="true"></span>$endif$
 </div>
+</section>
 <main id="markdownBody" data-pagefind-body$if(no-collapse)$ data-no-collapse$endif$>
     $body$
 </main>

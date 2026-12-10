@@ -1,10 +1,11 @@
+<section class="essay-head" aria-labelledby="page-title">
 <!-- A05: a neutral element, not <header>. As a body-level element a
      <header> maps to the banner landmark, which duplicated the site
      banner in templates/partials/nav.html on every essay. -->
 <div class="essay-frontmatter"$if(standing)$ data-standing$endif$>
     $if(standing)$$else$<div class="frontmatter-mark-slot frontmatter-mark-slot--left">$monogramSvg$</div>$endif$
     <div class="frontmatter-title">
-        <h1 class="page-title">$title$</h1>
+        <h1 class="page-title" id="page-title">$title$</h1>
         $if(subtitle)$<p class="essay-subtitle">$subtitle$</p>$endif$
         $partial("templates/partials/metadata-header.html")$
     </div>
@@ -30,6 +31,7 @@
 <div class="content-divider content-divider--frontmatter">
     $if(switch-new)$<a href="/new.html" class="content-divider-logo"><span class="visually-hidden">New</span></a>$else$<span class="content-divider-logo" aria-hidden="true"></span>$endif$
 </div>
+</section>
 <div id="content">
     <aside id="toc" aria-label="Table of contents" data-pagefind-ignore="all" data-read-progress>
         <div class="toc-header">
