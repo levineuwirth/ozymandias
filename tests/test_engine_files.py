@@ -581,6 +581,16 @@ class ProviderWalkTests(unittest.TestCase):
                               capture_output=True, text=True, check=True)
         self.assertEqual(done.stdout.splitlines(), refused)
 
+    def test_of_dot_names_only_well_known_is_published(self):
+        # RFC 8615's directory, for security.txt; a dotfile in it, or any
+        # other dot name, is refused as before (audit 2026-12-08, O14).
+        refused = ["static/.git/config", "static/.well-known/.env", "static/.hidden/a.txt"]
+        walked = ["static/.well-known/security.txt"]
+        done = subprocess.run([str(site_binary()), "private-paths"], cwd=ENGINE,
+                              input="\n".join(refused + walked) + "\n",
+                              capture_output=True, text=True, check=True)
+        self.assertEqual(done.stdout.splitlines(), refused)
+
 
 
 @requires_cabal

@@ -95,7 +95,8 @@ siteConfiguration = siteConfigurationFor False
 siteConfigurationFor :: Bool -> Configuration
 siteConfigurationFor dev = defaultConfiguration
     { ignoreFile = \path ->
-        ignoreFile defaultConfiguration path || neverPublish path || notSiteInput path
+        (ignoreFile defaultConfiguration path && not (wellKnown path))
+            || neverPublish path || notSiteInput path
     , destinationDirectory = outputDirFor dev
     , storeDirectory       = cacheDirFor dev
     , tmpDirectory         = cacheDirFor dev ++ "/tmp"
@@ -152,6 +153,13 @@ neverPublish path =
         -- A repository's notes to its agents and its local build notes
         -- (audit 2026-12-08, T09).
         , "AGENTS.md", "CLAUDE.md", "IGNORE.txt" ]
+
+-- | The one dot-named directory a site publishes: RFC 8615's
+--   @.well-known@, where @static\/.well-known\/security.txt@ is served
+--   (audit 2026-12-08, O14). Hakyll's default refuses every dot name; what
+--   lies inside is still judged by the rest, so a dotfile in it is refused.
+wellKnown :: FilePath -> Bool
+wellKnown path = takeFileName path == ".well-known"
 
 -- | Directories in the site's tree that are not its input: the engine's
 --   demonstration site, which has content of its own, and cabal's build

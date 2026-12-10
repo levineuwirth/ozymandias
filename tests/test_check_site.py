@@ -11,6 +11,7 @@ Run with: ``make test`` (or ``python3 -m unittest tests.test_check_site``).
 
 from __future__ import annotations
 
+import datetime
 import io
 import os
 import tempfile
@@ -884,6 +885,26 @@ class CheckSiteTestCase(unittest.TestCase):
                 self.assertEqual(code, 1, output)
                 self.assertIn(said, output)
                 self.assertNotIn("essays/one/ resolves", output)
+
+    def test_a_security_txt_names_a_contact_and_has_not_expired(self):
+        # O14. None at all is fine: not every site has one.
+        def security(contact, days):
+            when = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days))
+            self.site.write(".well-known/security.txt",
+                            f"# a comment: colons ignored\n{contact}Expires: {when:%Y-%m-%dT%H:%M:%SZ}\n")
+            return self.run_gate()
+        code, output = security("Contact: mailto:security@example.org\n", 300)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("security.txt", output)
+        code, output = security("Contact: mailto:security@example.org\n", 20)
+        self.assertEqual(code, 0, output)
+        self.assertIn("security.txt expires", output)
+        code, output = security("Contact: mailto:security@example.org\n", -1)
+        self.assertEqual(code, 1, output)
+        self.assertIn("security.txt expired", output)
+        code, output = security("", 300)
+        self.assertEqual(code, 1, output)
+        self.assertIn("names no Contact", output)
 
     def test_the_semantic_index_has_a_vector_per_entry(self):
         # T09.

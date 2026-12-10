@@ -42,6 +42,7 @@ never fail the build; they are printed so a human notices the drift.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import fnmatch
 import glob
 import html
@@ -766,6 +767,45 @@ def check_semantic_index(site_dir: str, report: Report) -> None:
                      f"for {entries} entries in data/semantic-meta.json")
 
 
+SECURITY_TXT_WARN_DAYS = 60
+
+
+def check_security_txt(site_dir: str, report: Report) -> None:
+    """O14 — a site's .well-known/security.txt (RFC 9116), when it has one,
+    names a contact and an Expires still ahead: one that has passed tells a
+    reporter not to trust the rest. A failure once it has passed, a warning
+    SECURITY_TXT_WARN_DAYS before."""
+    report.check("security-txt")
+    path = os.path.join(site_dir, ".well-known", "security.txt")
+    if not os.path.isfile(path):
+        return
+    fields: dict[str, list[str]] = {}
+    for line in read_text(path).splitlines():
+        if line.startswith("#") or ":" not in line:
+            continue
+        name, value = line.split(":", 1)
+        fields.setdefault(name.strip().lower(), []).append(value.strip())
+    if not fields.get("contact"):
+        report.error("security-txt", ".well-known/security.txt names no Contact")
+    expires = fields.get("expires", [])
+    if len(expires) != 1:
+        report.error("security-txt", f".well-known/security.txt has {len(expires)} Expires fields, not one")
+        return
+    try:
+        when = dt.datetime.fromisoformat(expires[0].replace("Z", "+00:00"))
+    except ValueError:
+        report.error("security-txt", f".well-known/security.txt: Expires {expires[0]!r} is not an RFC 3339 time")
+        return
+    if when.tzinfo is None:
+        report.error("security-txt", f".well-known/security.txt: Expires {expires[0]!r} has no time zone")
+        return
+    left = when - dt.datetime.now(dt.timezone.utc)
+    if left.total_seconds() <= 0:
+        report.error("security-txt", f".well-known/security.txt expired {expires[0]}; renew it")
+    elif left.days < SECURITY_TXT_WARN_DAYS:
+        report.warn("security-txt", f".well-known/security.txt expires {expires[0]}, in {left.days} days; renew it")
+
+
 def check_404(site_dir: str, report: Report, *, as_error: bool) -> None:
     """F12 — nginx advertises /404.html; the build must actually emit it."""
     report.check("404-page")
@@ -1134,6 +1174,7 @@ def main(argv: list[str] | None = None) -> int:
         check_feed(site_dir, rel, report)
     check_sitemap(site_dir, report)
     check_404(site_dir, report, as_error=not args.allow_missing_404)
+    check_security_txt(site_dir, report)
     check_webp(site_dir, report, as_error=args.require_webp)
     check_webp_shown(site_dir, html_files, report, as_error=args.require_webp)
     check_cv_pdfs(site_dir, report)
