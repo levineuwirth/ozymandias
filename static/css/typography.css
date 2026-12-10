@@ -976,6 +976,18 @@ a[data-link-icon-type="svg"]::after {
     transition: opacity var(--transition-fast);
 }
 
+/* Forced colors (Windows High Contrast) force every background to the
+   canvas, and a mask painted with background-color vanished with it
+   (audit 2026-12-08, V12): it keeps its own color, a system one. */
+@media (forced-colors: active) {
+    a[data-link-icon-type="svg"]::after {
+        forced-color-adjust: none;
+        background-color: LinkText;
+        opacity: 1;
+    }
+}
+
+
 
 
 a[data-link-icon-type="svg"]:hover::after {

@@ -233,7 +233,9 @@
     transform: translateX(-50%);
     font-family: var(--font-sans);
     font-size: var(--step--2);
-    color: rgba(255, 255, 255, 0.38);
+    /* 4.5:1 over the overlay on either theme's page (0.38 was 3.4:1;
+       audit 2026-12-08, V09). */
+    color: rgba(255, 255, 255, 0.5);
     pointer-events: none;
     white-space: nowrap;
 }
@@ -249,7 +251,7 @@
     cursor: pointer;
     font-family: var(--font-sans);
     font-size: var(--step-7);
-    color: rgba(255, 255, 255, 0.35);
+    color: rgba(255, 255, 255, 0.5);   /* V09: was 3.0-3.2:1 */
     padding: 0.75rem 1rem;
     line-height: 1;
     transition: color var(--transition-fast);
@@ -330,6 +332,16 @@
 /* Remove LilyPond's white background rectangle */
 .score-fragment-inner svg > rect:first-child {
     fill: none;
+}
+
+/* MuseScore 4 grounds each page with a white path instead, which stood
+   paper-white on a dark page (audit 2026-12-08, M12). White in a score
+   is ground, or a knockout drawn over notation that must cover it: both
+   take the page's own ground, as the score reader's take its sheet's. */
+.score-fragment-inner svg [fill="#ffffff" i],
+.score-fragment-inner svg [fill="#fff" i],
+.score-fragment-inner svg [fill="white" i] {
+    fill: var(--bg);
 }
 
 

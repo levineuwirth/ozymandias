@@ -224,6 +224,21 @@ class Seasons(unittest.TestCase):
                 page.evaluate("document.documentElement.setAttribute('data-reduce-motion', '')")
                 self.expect_stage(page)
                 self.assertTrue(page.evaluate("window.stage.still"))
+            with self.subTest(browser=browser, guard="reduce motion: the pointer draws nothing"):
+                # J05: each mouse move asked the stage for frames.
+                page.wait_for_timeout(500)
+                page.evaluate("""() => {
+                    window.__stageFrames = 0;
+                    const raf = window.requestAnimationFrame;
+                    window.requestAnimationFrame = function (cb) {
+                        if ((new Error().stack || '').includes('stage.js')) window.__stageFrames++;
+                        return raf.call(window, cb);
+                    };
+                }""")
+                for i in range(10):
+                    page.mouse.move(40 + 20 * i, 400 + 5 * i)
+                page.wait_for_timeout(300)
+                self.assertEqual(page.evaluate("window.__stageFrames"), 0)
 
     def test_phone_width(self) -> None:
         for browser in BROWSERS:

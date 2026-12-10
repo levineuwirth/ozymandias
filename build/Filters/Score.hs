@@ -57,9 +57,25 @@ inlineScore baseDir (Div (_, cls, attrs) blocks)
                                     "[Score] read error on " ++ fullPath ++ ": " ++ show e
                                 return (errorBlock mName ("Could not read score: " <> path))
                             Right svgRaw -> do
-                                let html = buildHtml mName mCaption (blackToCurrentColor (inlineSvg svgRaw))
+                                let html = buildHtml mName mCaption
+                                             (retitle mName (blackToCurrentColor (inlineSvg svgRaw)))
                                 return $ RawBlock (Format "html") html
 inlineScore _ block = return block
+
+-- | The score's own @<title>@ is its accessible name, and an engraver
+--   writes one of its own: MuseScore's export named the flute sonata on
+--   /me "svg_test" (audit 2026-12-08, A09). The fragment's @score-name@
+--   replaces it, or, with none, it goes.
+retitle :: Maybe T.Text -> T.Text -> T.Text
+retitle mName svg =
+    case T.breakOn "<title" svg of
+        (_, rest) | T.null rest -> svg
+        (before, rest) ->
+            case T.breakOn "</title>" rest of
+                (_, close) | T.null close -> svg
+                (_, close) -> before
+                    <> maybe "" (\n -> "<title>" <> escHtml n <> "</title>") mName
+                    <> T.drop (T.length "</title>") close
 
 -- | Render an inline error block in place of a missing or unreadable score.
 --   Mirrors the convention in 'Filters.Viz.errorBlock' so build failures are

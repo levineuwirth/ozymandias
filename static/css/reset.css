@@ -90,6 +90,18 @@ textarea:focus-visible {
 }
 
 
+/* The site has no forms: a type="button" button is a script's, and
+   without scripts it is a control that does nothing when pressed (back to
+   top, the contents' toggle, settings, a score's zoom). Without
+   scripting none is shown (audit 2026-12-08, A09). !important: each
+   control's own rule, more specific, sets its display. */
+@media (scripting: none) {
+    button[type="button"] {
+        display: none !important;
+    }
+}
+
+
 img, video, svg,
 embed, object, iframe {
     max-width: 100%;

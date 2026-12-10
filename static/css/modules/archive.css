@@ -268,6 +268,10 @@
     font-family: var(--font-mono);
     font-size: var(--step--2);
     color: var(--text-muted);
+    /* A file name has no spaces to wrap at: unbroken at phone width it
+       pushed "Open raw" out of the clipped viewer (audit 2026-12-08, AO2). */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 

@@ -394,6 +394,26 @@ class ScoreReader(unittest.TestCase):
                 self.assertLess(self.position(page), start + 3)
                 page.keyboard.press("k")
 
+    def test_a_drag_let_go_off_the_slider_ends(self) -> None:
+        # J08: pressed on the slider and let go off it, the value unchanged,
+        # the slider had neither pointerup nor change, stayed "dragging",
+        # and no later step seeked.
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                self.needs_audio(browser)
+                page, _ = self.reader(browser, self.work)
+                self.assertEqual(self.folio(page), 1)
+                box = page.locator(".score-follow-seek").bounding_box()
+                page.mouse.move(box["x"] + 2, box["y"] + box["height"] / 2)
+                page.mouse.down()
+                page.mouse.move(box["x"] + 2, box["y"] - 200)
+                page.mouse.up()
+                page.locator(".score-follow-seek").evaluate(
+                    "s => { s.value = String(parseFloat(s.max) - 1);"
+                    " s.dispatchEvent(new Event('input', {bubbles: true})); }")
+                self.expect(page.locator("#score-folio")).not_to_have_text(
+                    re.compile(r"^\s*1\s*/"), timeout=10000)
+
     def test_the_toolbar_recedes_unless_in_use(self) -> None:
         # Three seconds after the last input the toolbar recedes, unless a
         # mouse rests on it or keyboard focus is in it; what a tap or click

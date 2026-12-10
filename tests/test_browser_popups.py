@@ -84,6 +84,7 @@ ROUTES = {
     "scryfall-image":  r"^https://cards\.scryfall\.io/",
     "annotations":     r"/data/annotations\.json$",
     "fixture-source":  r"/source/__fixture/increment\.py$",
+    "plain":           r"/__fixture/plain\.txt$",
 }
 
 # The real APIs' shapes, cut down to what the parsers read.
@@ -126,6 +127,7 @@ ANSWERS = {
                         "set_name": "Zendikar Rising", "collector_number": "203",
                         "image_uris": {"normal": "https://cards.scryfall.io/normal/front/scute-swarm.png"}}),
     "scryfall-image": answer(PNG, "image/png"),
+    "plain": answer("Not a page.", "text/plain"),
     "annotations": answer({"https://example.org/annotated": {
         "title": "Annotated link", "annotation": "The author's own note."}}),
     "fixture-source": answer("def increment(x):\n    return x + 1\n", "text/plain"),
@@ -209,7 +211,7 @@ PAGE = """<!doctype html>
 <p><a id="forge" href="https://git.example.org/owner/repo">Forgejo</a></p>
 <p><a id="alone" href="/__fixture/author-alone.html">authors named alone</a></p>
 <p><span id="term" data-ep-term="status">a term</span></p>
-<p><a id="internal" href="{essay}">an essay</a></p>
+<p><a id="internal" href="{essay}">an essay</a> and <a id="plain" href="/__fixture/plain.txt">a text file</a></p>
 <p><a id="pdf" class="pdf-link" data-pdf-src="/cv.pdf" href="/pdfjs/web/viewer.html?file=/cv.pdf">CV</a></p>
 <p><a id="source" class="source-ref" data-source-path="data/similar-links.json"
       href="../source/data/similar-links.json">similar-links.json</a></p>
@@ -310,7 +312,7 @@ class LinkPopups(unittest.TestCase):
             document.addEventListener('securitypolicyviolation',
                 e => window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI));""")
         net = FakeNetwork(context, self.base, ROUTES, ANSWERS,
-                          local=r"proxy/|data/annotations\.json|source/__fixture/")
+                          local=r"proxy/|data/annotations\.json|source/__fixture/|__fixture/plain\.txt")
         net.answers.update(answers)
         page = context.new_page()
         errors = []
@@ -537,6 +539,32 @@ class LinkPopups(unittest.TestCase):
                 self.shown(page, "doi")
                 self.shown(page, "doi")
                 self.assertEqual(net.hits["doi"], 1)
+
+    def test_a_link_without_a_preview_is_asked_once(self) -> None:
+        # J10: a same-origin link that is no page (a PDF, a licence's .txt)
+        # was fetched whole on every hover, and annotations.json once per
+        # caller.
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                page, net = self.fixture(browser)
+                self.nothing_shown(page, net, "plain", "plain")
+                self.away(page)
+                page.hover("#plain")
+                page.wait_for_timeout(400)
+                self.expect(page.locator(".link-popup.is-visible")).to_have_count(0)
+                self.assertEqual(net.hits["plain"], 1)
+                self.assertEqual(net.hits["annotations"], 1)
+
+    def test_an_arxiv_page_s_handlers_report_nothing(self) -> None:
+        # W06: LaTeXML's inline handlers, parsed for the figure, were
+        # reported against script-src-attr (fixture's clean() checks).
+        busy = ARXIV_HTML.replace("<article>", '<article><button onclick="toggle()">x</button>'
+                                               '<div onmouseover=\'hi()\' onload=go()>y</div>')
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                page, _ = self.fixture(browser, **{"arxiv-html": answer(busy, "text/html")})
+                banner = self.shown(page, "arxiv").locator("img.popup-image-banner.is-figure")
+                self.expect(banner).to_have_attribute("src", "/proxy/arxiv-html/2401.01234v1/x1.png")
 
     def test_abstracts_in_markup_read_as_text(self) -> None:
         # The markup was stripped with a regex and the rest escaped: its

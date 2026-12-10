@@ -122,6 +122,14 @@ def routes():
     return load_tool("browser/routes.py", "site_routes").Routes(SITE_ROOT)
 
 
+def kind_route(kind: str) -> str | None:
+    """The path of the page routes.yaml names for a kind of page (its
+    `kinds`), or None where the site has no page of that kind."""
+    site = routes()
+    name = site.kinds.get(kind)
+    return None if name is None else site.path(name)
+
+
 def optional_route(role: str) -> str | None:
     """The path of the site's page for `role`, or None where routes.yaml
     says the site has none (the role is null). A role it does not name is

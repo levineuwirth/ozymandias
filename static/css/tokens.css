@@ -95,10 +95,7 @@
    JS; tests/test_css_tokens.py fails on one not listed here.
 
      media      max-width   540px  phones: the header's second row (below),
-                                   tables, cards
-     media      min-width   541px  wider than a phone: a card's header
-                                   wraps under a long dateline, and its
-                                   license stacks under the date
+                                   tables, a card list's indent
      media      max-width   640px  the score reader's narrow gutter, and
                                    its page-turn arrows go
      media      max-width   680px  one column: the body takes the width,
@@ -115,6 +112,12 @@
                                    value under its label
      container  width <     28rem  score-bar: zoom goes
      container  width <   23.5rem  score-bar: the clock goes
+     container  width <     16rem  build-bars: a bar's label above it
+     container  width >=  20.5rem  item-cards: a card's header wraps under
+                                   a long dateline, its license stacks
+                                   under the date
+     container  width <   20.5rem  item-cards: kind and figure above the
+                                   card, which takes the list's width
      container  width <=    32rem  site-nav: the narrow nav
      container  width >=    34rem  page-meta-footer: with the map, the
                                    record and map side by side, the rest
@@ -300,7 +303,7 @@
 [data-theme="dark"] {
     --syntax-fg: #e8e8e8;
     --syntax-param: #d8d8d8;
-    --syntax-comment: #828282;
+    --syntax-comment: #888888;   /* 4.8:1 on Winter's code ground; #828282 was 4.4 (V09) */
     --syntax-red: #e0604a;
     --syntax-sage: #8f9a63;
     --syntax-amber: #d3a05c;

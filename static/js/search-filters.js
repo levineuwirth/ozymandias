@@ -113,23 +113,36 @@
     var metaPromise = null;
     var archiveMetaPromise = null;
 
+    /* A map, or null when it could not be had. A failure is not kept: it
+       kept an empty map for the page's life, and the filters matched
+       nothing until a reload (audit 2026-12-08, J11). The next change of
+       filter asks again. */
+    function fetchMap(url) {
+        return fetch(url)
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) { return data && typeof data === 'object' ? data : null; })
+            .catch(function () { return null; });
+    }
+
     function loadEpistemicMeta() {
         if (epistemicMeta) return Promise.resolve(epistemicMeta);
         if (metaPromise) return metaPromise;
-        metaPromise = fetch('/data/epistemic-meta.json')
-            .then(function (r) { return r.ok ? r.json() : {}; })
-            .catch(function () { return {}; })
-            .then(function (data) { epistemicMeta = data; return data; });
+        metaPromise = fetchMap('/data/epistemic-meta.json').then(function (data) {
+            metaPromise = null;
+            if (data) epistemicMeta = data;
+            return data || {};
+        });
         return metaPromise;
     }
 
     function loadArchiveMeta() {
         if (archiveMeta) return Promise.resolve(archiveMeta);
         if (archiveMetaPromise) return archiveMetaPromise;
-        archiveMetaPromise = fetch('/data/archive-meta.json')
-            .then(function (r) { return r.ok ? r.json() : {}; })
-            .catch(function () { return {}; })
-            .then(function (data) { archiveMeta = data; return data; });
+        archiveMetaPromise = fetchMap('/data/archive-meta.json').then(function (data) {
+            archiveMetaPromise = null;
+            if (data) archiveMeta = data;
+            return data || {};
+        });
         return archiveMetaPromise;
     }
 

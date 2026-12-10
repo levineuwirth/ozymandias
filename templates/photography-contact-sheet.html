@@ -15,9 +15,9 @@
                     $if(photo-url)$
                     <!-- P01/O04: auto sizing uses the rendered width;
                          photography-modes.js measures the fallback too. -->
-                    <picture>$if(photo-webp-srcset)$<source srcset="$photo-webp-srcset$" type="image/webp" sizes="auto, (max-width: 50rem) 100vw, 48rem">$endif$<img class="contact-frame-img" src="$photo-url$"$if(photo-srcset)$ srcset="$photo-srcset$" sizes="auto, (max-width: 50rem) 100vw, 48rem"$endif$ alt="$if(alt)$$plain(alt)$$else$$plain(title)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$></picture>
+                    <picture>$if(photo-webp-srcset)$<source srcset="$photo-webp-srcset$" type="image/webp" sizes="auto, (max-width: 50rem) 100vw, 48rem">$endif$<img class="contact-frame-img" src="$photo-url$"$if(photo-srcset)$ srcset="$photo-srcset$" sizes="auto, (max-width: 50rem) 100vw, 48rem"$endif$ alt="$if(alt)$$plain(alt)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$></picture>
                     $else$$if(photo)$
-                    <img class="contact-frame-img" src="$photo$" alt="$if(alt)$$plain(alt)$$else$$plain(title)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$>
+                    <img class="contact-frame-img" src="$photo$" alt="$if(alt)$$plain(alt)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$>
                     $endif$$endif$
                     <span class="contact-frame-label">$title$</span>
                 </a>

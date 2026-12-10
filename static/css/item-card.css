@@ -164,6 +164,16 @@
 }
 
 
+/* The list is the cards' container: whether a card's kind and figure
+   stand beside it or above it follows the room the list has in the
+   reader's text size. Two px queries did not: at 542px under 29px text
+   the card's column was 120px wide and its date ran off the page
+   (audit 2026-12-08, V13). 20.5rem is the old 540px at the default size. */
+.item-card-list {
+    container: item-cards / inline-size;
+}
+
+
 .item-card {
     display: flex;
     gap: 0.9rem;
@@ -350,7 +360,7 @@
    - A license is longer than a date, so the gutter stacks: the date,
      then the marks under it, one a line, as wide as the longest. The
      separators have nothing to separate there. */
-@media (min-width: 541px) {
+@container item-cards (width >= 20.5rem) {
     .item-card-header {
         flex-wrap: wrap;
         row-gap: 0.15rem;
@@ -505,8 +515,10 @@
     #markdownBody .item-card-list {
         padding-left: 0;
     }
+}
 
 
+@container item-cards (width < 20.5rem) {
     /* Kind and figure share a line above the title, which takes the
        card's width. Beside them it had 70px at 320px and broke inside
        words ("Verifie d Infere nce"), and less at a larger text size. */

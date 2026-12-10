@@ -107,6 +107,26 @@
     color: var(--text-muted);
 }
 
+/* A row is a label, a bar and a count, 9rem fixed besides the bar: at
+   phone width under large text the count ran off the column, and the
+   section clipped it (audit 2026-12-08, AO2). Narrow, the label stands
+   above its bar. The stack is a container, so this follows the reader's
+   text size. */
+.build-bars {
+    container: build-bars / inline-size;
+}
+
+@container build-bars (width < 16rem) {
+    .build-bar-row {
+        flex-wrap: wrap;
+        row-gap: 0.15rem;
+    }
+    .build-bar-label {
+        width: 100%;
+        text-align: left;
+    }
+}
+
 
 /* Build info dl. Its columns did not shrink: on a phone the values ran
    off the right edge, or were cut off by the collapsed section's

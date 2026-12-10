@@ -212,7 +212,15 @@
     grid-template-columns:
         max(0px, (100% - var(--body-max-width)) / 2 - clamp(0.75rem, 2vw, 1.75rem))
         minmax(0, 1fr)
-        clamp(170px, 17vw, 280px);
+        var(--standing-column);
+    --standing-column: clamp(170px, 17vw, 280px);
+}
+
+/* The seal is never under 200px (its legend, below): in a 170px column
+   it overflowed the page by 5px at 901-1000px (audit 2026-12-08, V06). */
+.essay-frontmatter[data-standing]:has(.standing--seal),
+.essay-frontmatter[data-standing]:has(.standing--seal) + .essay-tailmatter {
+    --standing-column: clamp(200px, 17vw, 280px);
 }
 
 /* The tags and the page's links follow the title's edge, not the

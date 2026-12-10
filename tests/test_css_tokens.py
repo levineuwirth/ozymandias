@@ -159,6 +159,20 @@ class Tokens(unittest.TestCase):
                  for name in TOKEN_USE.findall(text)}
         self.assertEqual(sorted((r, n) for r, n in asked if n not in declared), [])
 
+    def test_every_custom_property_read_without_a_fallback_is_set_somewhere(self):
+        # V07: photography.css read --bg-muted eight times, and nothing
+        # set it: the placeholders behind loading photographs were clear.
+        # Set in a stylesheet, a template's style attribute or a script.
+        texts = sheets(engine_path(""))
+        setters = " ".join(texts.values())
+        for folder, pattern in (("templates", "**/*.html"), ("static/js", "**/*.js"), ("build", "**/*.hs")):
+            setters += " ".join(p.read_text(encoding="utf-8") for p in engine_path(folder).glob(pattern))
+        declared = set(re.findall(r"(--[\w-]+)\s*:", setters)) \
+            | set(re.findall(r"""['"](--[\w-]+)['"]""", setters))
+        unset = sorted({(rel, name) for rel, text in texts.items()
+                        for name in re.findall(r"var\(\s*(--[\w-]+)\s*\)", text) if name not in declared})
+        self.assertEqual(unset, [])
+
     def test_every_width_query_is_in_the_breakpoint_table(self):
         table, found = breakpoint_table(), width_queries()
         self.assertTrue(table)

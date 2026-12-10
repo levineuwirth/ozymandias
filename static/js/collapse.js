@@ -103,17 +103,30 @@
             wrapper.setAttribute('inert', '');
         }
 
+        /* Said when a section has finished opening or closing. Not a
+           window resize, which woke every resize listener on the page
+           (audit J09); and not left to the ResizeObservers alone: `hidden`,
+           set once a closing section is already 0px tall, changes no size,
+           and sidenotes.js must still learn its references went. */
+        function announce() {
+            wrapper.dispatchEvent(new CustomEvent('ozy:section-toggled', { bubbles: true }));
+        }
+
         function finishTransition() {
+            wrapper.classList.remove('is-moving');
             if (wrapper.classList.contains('is-collapsed')) {
                 conceal();
             } else {
                 wrapper.style.maxHeight = 'none';
             }
-            window.dispatchEvent(new Event('resize'));
+            announce();
         }
 
         function setCollapsed(c, animate) {
             if (!animate) wrapper.style.transition = 'none';
+            /* Clipped while it moves (and while closed, collapse.css), never
+               once open: it cut off what was wider than the column (AO2). */
+            wrapper.classList.toggle('is-moving', !!animate);
             if (c) {
                 wrapper.style.maxHeight = '0';
                 wrapper.classList.add('is-collapsed');
@@ -140,6 +153,7 @@
                 return animation.transitionProperty === 'max-height';
             })) finishTransition();
             if (!animate) {
+                announce();
                 // Re-enable transition after layout pass.
                 requestAnimationFrame(function () {
                     requestAnimationFrame(function () {

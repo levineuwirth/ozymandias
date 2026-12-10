@@ -54,6 +54,7 @@
     var shownFor     = null;    /* the link whose popup is on screen */
     var returning    = false;   /* focus going back to a link on Escape: not a new visit */
     var cache        = Object.create(null);   /* url → html; only successful results stored */
+    var noPreview    = Object.create(null);   /* same-origin path → true: asked, no preview */
     var annotations  = null;                  /* null = not yet loaded */
 
     /* ------------------------------------------------------------------
@@ -445,12 +446,17 @@
     }
 
     /* 0. Local annotations — synchronous map lookup after eager load */
+    /* One request however many callers ask before it answers: each
+       reinitPopups() fetched the file again (audit 2026-12-08, J10). */
+    var annotationsLoading = null;
     function loadAnnotations() {
         if (annotations !== null) return Promise.resolve(annotations);
-        return fetch('/data/annotations.json', { credentials: 'same-origin' })
+        if (annotationsLoading) return annotationsLoading;
+        annotationsLoading = fetch('/data/annotations.json', { credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : {}; })
             .then(function (data) { annotations = data; return data; })
             .catch(function ()    { annotations = {}; return {}; });
+        return annotationsLoading;
     }
 
     function annotationContent(target) {
@@ -531,14 +537,25 @@
         if (!raw) return Promise.resolve(null);
         var href = new URL(raw, window.location.href).pathname;
         if (cache[href])  return Promise.resolve(cache[href]);
+        /* A link with no preview (a PDF, a licence's .txt, a key, a page
+           that failed) is asked once per page, not on every hover, and
+           only its headers are read: cv.pdf was downloaded whole each
+           time (audit 2026-12-08, J10). */
+        if (noPreview[href]) return Promise.resolve(null);
 
         return fetch(href, { credentials: 'same-origin' })
-            .then(function (r) { return r.ok ? r.text() : null; })
+            .then(function (r) {
+                var ct = (r.headers.get('content-type') || '').toLowerCase();
+                if (r.ok && ct.indexOf('text/html') === 0) return r.text();
+                /* Not read: stop the download rather than let it run on. */
+                if (r.body && r.body.cancel) r.body.cancel();
+                return null;
+            })
             .then(function (text) {
-                if (!text) return null;
+                if (!text) { noPreview[href] = true; return null; }
                 var doc     = new DOMParser().parseFromString(text, 'text/html');
                 var titleEl = doc.querySelector('h1.page-title');
-                if (!titleEl) return null;
+                if (!titleEl) { noPreview[href] = true; return null; }
 
                 /* Monogram \u2014 only when the source page renders a real
                    authored mark.svg (not the placeholder roundel that
@@ -845,7 +862,7 @@
                     .then(function (r) {
                         if (!r.ok) return fields;
                         return r.text().then(function (text) {
-                            var doc = new DOMParser().parseFromString(text, 'text/html');
+                            var doc = new DOMParser().parseFromString(withoutHandlers(text), 'text/html');
                             var img = doc.querySelector('figure.ltx_figure img.ltx_graphics');
                             var src = img && img.getAttribute('src');
                             if (!src || /^(?:data|javascript):/i.test(src)) return fields;
@@ -1105,6 +1122,15 @@
     /* ------------------------------------------------------------------
        Helpers
     ------------------------------------------------------------------ */
+
+    /* LaTeXML pages carry inline event handlers (onclick=…). Parsed, even
+       inert, Chromium reports each against the page's script-src-attr: a
+       quarter of the site's real CSP reports (audit 2026-12-08, W06). Only
+       the figure's image is wanted, so every on…= goes before parsing,
+       whatever else of the page's text it takes with it. */
+    function withoutHandlers(html) {
+        return html.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    }
 
     function store(href, html) {
         cache[href] = html;

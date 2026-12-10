@@ -524,6 +524,8 @@
 
     document.addEventListener('DOMContentLoaded', init);
     window.addEventListener('resize', schedulePosition);
+    /* A section opened or closed (collapse.js): its notes go or come back. */
+    document.addEventListener('ozy:section-toggled', schedulePosition);
     window.addEventListener('hashchange', function () { revealTarget(false); });
     /* Paper gets the list, whole. */
     window.addEventListener('beforeprint', closeSheet);

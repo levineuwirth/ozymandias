@@ -6,22 +6,22 @@
     $if(has-score)$
     <nav class="score-reader-movements" aria-label="Movements">
         $for(movements)$
-        $if(movement-status)$$else$<button class="score-reader-mvt" data-page="$movement-page$"$if(movement-time)$ data-time="$movement-time$"$endif$>$movement-name$</button>$endif$
+        $if(movement-status)$$else$<button type="button" class="score-reader-mvt" data-page="$movement-page$"$if(movement-time)$ data-time="$movement-time$"$endif$>$movement-name$</button>$endif$
         $endfor$
     </nav>
     $endif$
     <div class="score-reader-bar-right">
         $if(has-score)$
         <div class="score-reader-zoom" role="group" aria-label="Zoom">
-            <button class="score-reader-zoom-btn" data-action="zoom-out" aria-label="Zoom out">&#8722;</button>
-            <button class="score-reader-zoom-btn score-reader-zoom-mode" data-action="zoom-cycle" aria-label="Cycle fit mode">Fit</button>
-            <button class="score-reader-zoom-btn" data-action="zoom-in" aria-label="Zoom in">&#43;</button>
+            <button type="button" class="score-reader-zoom-btn" data-action="zoom-out" aria-label="Zoom out">&#8722;</button>
+            <button type="button" class="score-reader-zoom-btn score-reader-zoom-mode" data-action="zoom-cycle" aria-label="Cycle fit mode">Fit</button>
+            <button type="button" class="score-reader-zoom-btn" data-action="zoom-in" aria-label="Zoom in">&#43;</button>
         </div>
         $endif$
         $if(pdf)$<a class="score-reader-pdf" href="/music/$slug$/$pdf$" download>PDF</a>$endif$
         <div class="settings-wrap">
-            <button class="settings-toggle" aria-label="Open settings" aria-expanded="false">&#9881;</button>
-            <div class="settings-panel" aria-hidden="true">
+            <button type="button" class="settings-toggle" aria-label="Open settings" aria-expanded="false">&#9881;</button>
+            <div class="settings-panel" role="dialog" aria-modal="true" aria-label="Settings" aria-hidden="true">
                 <div class="settings-section">
                     <div class="settings-label">Theme</div>
                     <div class="settings-row">$partial("templates/partials/theme-buttons.html")$
@@ -62,9 +62,9 @@
         $endif$
     </div>
     $if(has-score)$
-    <button class="score-reader-nav score-reader-prev" id="score-prev"
+    <button type="button" class="score-reader-nav score-reader-prev" id="score-prev"
             aria-label="Previous page" disabled>&#8592;</button>
-    <button class="score-reader-nav score-reader-next" id="score-next"
+    <button type="button" class="score-reader-nav score-reader-next" id="score-next"
             aria-label="Next page">&#8594;</button>
     <div class="score-folio" id="score-folio" aria-hidden="true">1 / $score-page-count$</div>
     $endif$

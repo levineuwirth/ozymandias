@@ -6,8 +6,15 @@
    ============================================================ */
 
 .section-body {
-    overflow: hidden;
     transition: max-height calc(0.3s * var(--motion-scale)) ease;
+}
+
+/* Clipped only closed or on the way: an open section clipped whatever
+   was wider than the column, with no scrollbar, as bar counts and maths
+   at phone width (audit 2026-12-08, AO2). */
+.section-body.is-collapsed,
+.section-body.is-moving {
+    overflow: hidden;
 }
 
 

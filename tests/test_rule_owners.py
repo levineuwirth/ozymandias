@@ -160,7 +160,7 @@ class OneRuleForOneItem(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Two or more rules compile the same item", done.stdout + done.stderr)
 
-FRAGMENT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>{}</title><path d="M0 0h10"/></svg>\n'
+FRAGMENT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path id="{}" d="M0 0h10"/></svg>\n'
 SCORED = """---
 title: {title}
 date: 2026-01-02

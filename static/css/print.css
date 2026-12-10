@@ -388,6 +388,25 @@
 
     .item-card-revised-from {
         display: inline;
+    }
+
+
+    /* A spine is the page's ground lettered on a block of ink. Printed
+       without background graphics the block went and the lettering, the
+       page's white, went with it (audit 2026-12-08, A08): on paper every
+       spine is drawn as the empty slot is, an outline. */
+    .shelf-spine,
+    .shelf-spine:visited {
+        background: transparent;
+        color: var(--text);
+        box-shadow: none;
+        border: 1px solid var(--text);
+    }
+
+
+    .shelf-spine::before,
+    .shelf-spine::after {
+        border-color: color-mix(in srgb, var(--text) 40%, transparent);
     }}
 
 

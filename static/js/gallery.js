@@ -382,8 +382,7 @@
 
         var total = focusables.length;
         overlayCounter.textContent = (currentIdx + 1) + ' / ' + total;
-        overlayPrev.disabled = (currentIdx === 0);
-        overlayNext.disabled = (currentIdx === total - 1);
+        ozyUtils.disablePair(overlayPrev, currentIdx === 0, overlayNext, currentIdx === total - 1);
     }
 
     /* ============================================================

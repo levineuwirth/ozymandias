@@ -33,6 +33,21 @@ class SiteMetaTags(unittest.TestCase):
         self.assertEqual(read, written)
 
 
+class ButtonsAreTyped(unittest.TestCase):
+    """A button without a type is a submit button: in any form a page puts
+    round it, pressing it sends the form (audit 2026-12-08, V13: 600 on
+    the site, the footer's back-to-top on every page)."""
+
+    def test_every_button_the_engine_writes_says_it_is_one(self):
+        untyped = []
+        for folder, pattern in (("templates", "**/*.html"), ("build", "**/*.hs")):
+            for path in sorted(engine_path(folder).glob(pattern)):
+                for tag in re.findall(r"<button\b[^>]*>", path.read_text(encoding="utf-8")):
+                    if not re.search(r"\btype\s*=", tag):
+                        untyped.append(f"{path.relative_to(engine_path(''))}: {tag[:60]}")
+        self.assertEqual(untyped, [])
+
+
 class TemplateIdentityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -163,6 +178,11 @@ main = hakyll $ do
                 self.assertIn('data-action="season-dusk" hidden>Dusk &amp; &lt;Dawn&gt;</button>', nav_html)
                 self.assertIn('data-action="season-noon" hidden>Noon</button>', nav_html)
                 reader = read("score-reader-default.html")
+                # X11: named, shareable, not indexed.
+                self.assertIn('<meta name="robots" content="noindex">', reader)
+                self.assertRegex(reader, r'<link rel="canonical" href="[^"]*/probe">')
+                self.assertIn('<meta property="og:title" content="Piece — Score">', reader)
+                self.assertIn('rel="icon"', reader)
                 self.assertEqual(reader.count('name="ozy:season"'), 2)
                 self.assertNotIn("data-script", reader)
                 self.assertNotIn("/css/dusk.css", reader)

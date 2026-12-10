@@ -318,7 +318,13 @@
        Pointer and scroll
     ------------------------------------------------------------------ */
 
-    function onPointer(e) { pointer.x = e.clientX; pointer.y = e.clientY; wake(); }
+    /* Still, the pointer moves nothing: where it is is kept for the next
+       frame the page's own movement asks for, and no frame is asked for
+       (audit 2026-12-08, J05: ten mouse moves drew twenty frames). */
+    function onPointer(e) {
+        pointer.x = e.clientX; pointer.y = e.clientY;
+        if (!stage.still) wake();
+    }
     function onPointerOut(e) { if (!e.relatedTarget) pointer.x = pointer.y = -1e4; }
     /* A touch is where the finger was, briefly. */
     function onTouch(e) {

@@ -196,6 +196,18 @@
     vertical-align: -0.12em;
 }
 
+/* Forced colors (Windows High Contrast) force every background to the
+   canvas, and a mask painted with background-color vanished with it
+   (audit 2026-12-08, V12): it keeps its own color, a system one. */
+@media (forced-colors: active) {
+    .library-section-ornament,
+    .library-section + .library-section::before {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+}
+
+
 
 .library-section-ornament[data-ornament="research"] {
     mask-image: url('/images/dingbats/research.svg');

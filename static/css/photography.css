@@ -67,7 +67,7 @@
     width: 100%;
     height: auto;
     display: block;
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
     cursor: zoom-in;
     /* A quiet mount, so a photograph in the mark column reads as a plate
        rather than as a picture that failed to be full width. */
@@ -196,7 +196,7 @@
     margin: 1.25rem 0;
     padding: 0.75rem 1rem;
     border-left: 2px solid var(--border-muted);
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
     font-size: 0.9em;
 }
 
@@ -421,7 +421,7 @@
     aspect-ratio: 1 / 1;
     object-fit: cover;
     display: block;
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
 }
 
 
@@ -529,7 +529,7 @@
     width: 100%;
     height: auto;
     display: block;
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
     cursor: zoom-in;
 }
 
@@ -552,7 +552,7 @@
 
 
 .photo-card-img {
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
 }
 
 
@@ -568,6 +568,10 @@
 
 .photo-card-title {
     font-weight: var(--weight-medium);
+    /* One long word (Eremitagesletten) at large text was cut off by the
+       card (audit 2026-12-08, AO2). */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 
@@ -719,7 +723,7 @@
     min-height: 32rem;
     margin: 1.5rem 0 1rem;
     border: 1px solid var(--border);
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
 }
 
 
@@ -752,7 +756,7 @@
 
 
 .photography-map-note code {
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
     padding: 0 0.3em;
     border-radius: var(--radius-sm);
     font-size: 0.9em;
@@ -1116,7 +1120,7 @@ body.slideshow-open {
 
 .slideshow-counter {
     margin: 0 0 0 0.6rem;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.5);   /* 5.3:1 on black; 0.45 was 4.4 (V09) */
     font-family: var(--font-sans);
     font-size: var(--step--3);
     font-variant-numeric: tabular-nums;
@@ -1198,7 +1202,7 @@ body.slideshow-open {
     height: 46px;
     object-fit: cover;
     display: block;
-    background: var(--bg-muted);
+    background: var(--bg-subtle);
 }
 
 

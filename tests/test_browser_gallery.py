@@ -102,6 +102,24 @@ class Gallery(unittest.TestCase):
                 self.expect(overlay).to_be_hidden()
                 self.expect(first).to_be_focused()
 
+    def test_the_last_step_keeps_the_focus(self) -> None:
+        # J11: Next, pressed to the last exhibit, was disabled under the
+        # keyboard and the focus fell to the body.
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                page = self.open(browser)
+                n = page.locator(".math.display").count()
+                if n < 2:
+                    self.skipTest("one exhibit: no Next to press")
+                page.locator(".math-focusable > button.exhibit-expand-btn").first.focus()
+                page.keyboard.press("Enter")
+                self.expect(page.locator(OVERLAY)).to_be_visible()
+                page.locator("#gallery-overlay-next").focus()
+                for _ in range(n - 1):
+                    page.keyboard.press("Enter")
+                self.expect(page.locator("#gallery-overlay-counter")).to_have_text(f"{n} / {n}")
+                self.expect(page.locator("#gallery-overlay-prev")).to_be_focused()
+
     def test_overlay_by_pointer(self) -> None:
         for browser in BROWSERS:
             with self.subTest(browser=browser):

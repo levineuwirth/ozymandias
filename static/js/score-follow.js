@@ -366,16 +366,25 @@
         /* The slider follows the music except while it is being dragged.
            Not "while focused": a slider keeps focus after a drag, and would
            freeze where it was let go. */
-        ui.seek.addEventListener('pointerdown', function () { dragging = true; });
-        ['pointerup', 'pointercancel', 'change'].forEach(function (evt) {
-            ui.seek.addEventListener(evt, function () {
-                dragging = false;
-                if (dragTo === null) return;
-                var to = dragTo;
-                dragTo = null;
-                seekTo(to * 1000, false);
-            });
+        /* The drag ends wherever the pointer is let go: a release off the
+           slider, with its value unchanged, sends the slider neither
+           pointerup nor change, and left it dragging for good (audit
+           2026-12-08, J08). */
+        function endDrag() {
+            window.removeEventListener('pointerup', endDrag, true);
+            window.removeEventListener('pointercancel', endDrag, true);
+            dragging = false;
+            if (dragTo === null) return;
+            var to = dragTo;
+            dragTo = null;
+            seekTo(to * 1000, false);
+        }
+        ui.seek.addEventListener('pointerdown', function () {
+            dragging = true;
+            window.addEventListener('pointerup', endDrag, true);
+            window.addEventListener('pointercancel', endDrag, true);
         });
+        ui.seek.addEventListener('change', endDrag);
         ui.back.addEventListener('click', function () {
             following = true;
             hideReturn();
@@ -406,6 +415,8 @@
             var b = el('button', 'settings-btn', { type: 'button', 'data-follow-style': s.key });
             b.textContent = s.label;
             b.classList.toggle('is-active', s.key === style);
+            /* aria-pressed says which, as the panel's other buttons do (J11). */
+            b.setAttribute('aria-pressed', s.key === style ? 'true' : 'false');
             b.addEventListener('click', function () { setStyle(s.key, row); });
             row.appendChild(b);
         });
@@ -418,7 +429,9 @@
         style = key;
         if (storage) storage.set(STYLE_KEY, key);
         Array.prototype.forEach.call(row.children, function (b) {
-            b.classList.toggle('is-active', b.getAttribute('data-follow-style') === key);
+            var on = b.getAttribute('data-follow-style') === key;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         if (layer) layer.dataset.style = key;
         lastBar = -1;

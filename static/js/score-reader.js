@@ -232,8 +232,10 @@
         else modeBtn.textContent = Math.round(effectiveFactor() * 100) + '%';
 
         var f = effectiveFactor();
-        if (inBtn)  inBtn.disabled  = f >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001;
-        if (outBtn) outBtn.disabled = f <= ZOOM_STEPS[0] + 0.001;
+        if (inBtn && outBtn) {
+            ozyUtils.disablePair(inBtn, f >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001,
+                                 outBtn, f <= ZOOM_STEPS[0] + 0.001);
+        }
     }
 
     function step(direction) {
@@ -647,7 +649,9 @@
         if (!bar) return false;
         if (lastPointer === 'mouse' && bar.matches(':hover')) return true;
         var a = document.activeElement;
-        if (!a || !bar.contains(a)) return false;
+        /* Prev and Next recede with the toolbar, and keyboard focus on
+           one faded it from under the reader (audit 2026-12-08, X11). */
+        if (!a || !(bar.contains(a) || a.classList.contains('score-reader-nav'))) return false;
         try { return a.matches(':focus-visible'); }
         catch (e) { return true; }   /* no :focus-visible: keep the old rule */
     }

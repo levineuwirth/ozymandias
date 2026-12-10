@@ -100,7 +100,13 @@ class Sections(unittest.TestCase):
                 page = self.open(browser)
                 page.evaluate("document.documentElement.style.setProperty('--motion-scale', '0')")
                 body = self.body(page, "first")
-                page.wait_for_function("document.querySelector('#section-body-first').style.transition === ''")
+                # Not wait_for_function: past its first check it polls by eval,
+                # which the site's CSP refuses (it passed only while the
+                # transition was back before that first check).
+                page.evaluate("""() => new Promise(done => (function check() {
+                    if (document.querySelector('#section-body-first').style.transition === '') done();
+                    else requestAnimationFrame(check);
+                })())""")
                 self.assertEqual(body.evaluate("n => getComputedStyle(n).transitionDuration"), "0s")
                 self.close_section(page, "first")
                 self.expect(body).to_have_attribute("inert", "")

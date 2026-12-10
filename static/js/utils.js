@@ -182,6 +182,21 @@
         return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
     };
 
+    /* A pair of opposite buttons (previous and next, zoom in and out), each
+       disabled at its end. A focused button that is disabled drops focus
+       to the body, and the keyboard reader at the last exhibit or zoom
+       step lost their place (audit 2026-12-08, J11): the one that stays
+       usable is enabled first and given the focus. */
+    ozyUtils.disablePair = function (a, aOff, b, bOff) {
+        if (!aOff) a.disabled = false;
+        if (!bOff) b.disabled = false;
+        var focused = document.activeElement;
+        if (aOff && focused === a && !bOff) b.focus();
+        else if (bOff && focused === b && !aOff) a.focus();
+        a.disabled = aOff;
+        b.disabled = bOff;
+    };
+
     /* ------------------------------------------------------------------
        Content added after load
 
