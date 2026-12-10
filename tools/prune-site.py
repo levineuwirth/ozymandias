@@ -33,7 +33,9 @@ import sitelib  # noqa: E402
 SITE_ROOT = sitelib.SITE_ROOT
 
 # (published tree under _site, its source tree, the subdirectory of each
-# work whose files are copied one to one from gitignored sources)
+# work whose files are copied one to one from gitignored sources). "music"
+# is the section's address as well as its directory: only a writing section
+# may be served elsewhere (build/Config.hs), so no site moves it.
 TREES = [("music", SITE_ROOT / "content" / "music", "scores")]
 # (published tree under _site, its source tree): media copied one to one,
 # at the top and one directory down, as Photography.photographyAssets has

@@ -11,9 +11,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
-from tests._helpers import engine_path, script_env
+from tests._helpers import engine_path, load_tool, script_env
 
 TOOL = engine_path("tools/asset-versions.py")
 DAY = dt.date(2026, 1, 1)
@@ -78,6 +79,17 @@ class Prune(Case):
         self.assertEqual((done.returncode, done.stdout), (0, ""))
         self.assertTrue((self.site / "assets/bbb/js/a.js").exists())
 
+    def test_a_file_among_the_versions_goes_and_a_site_without_assets_is_no_error(self):
+        # T13: prune read every entry of assets/ as a directory, and assets/
+        # as there.
+        self.build("bbb", "assets/stray.txt", "assets/aaa.br")
+        done = self.tool("prune")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in (self.site / "assets").iterdir()), ["bbb"])
+        shutil.rmtree(self.site / "assets")
+        done = self.tool("prune")
+        self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+
 
 class Ledger(Case):
     def state(self) -> dict:
@@ -95,6 +107,23 @@ class Ledger(Case):
         self.attempt(version, on)
         done = self.tool("deployed", on)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_ledger_is_written_whole_or_not_at_all(self):
+        # X10: written in place, a deploy stopped mid-write left it
+        # truncated. It is written beside and moved over, so an earlier
+        # ledger stands until the new one is complete.
+        self.go_live("aaa", 0)
+        before = self.ledger.read_text()
+        tool = load_tool("asset-versions.py")
+        with unittest.mock.patch.object(tool.os, "replace", side_effect=OSError("stopped")):
+            with self.assertRaises(OSError):
+                tool.save(self.ledger, {"live": "bbb", "attempted": [], "replaced": {}, "legacy": None})
+        self.assertEqual(self.ledger.read_text(), before)
+        # A failed write leaves no .part behind.
+        self.assertEqual([p.name for p in self.ledger.parent.iterdir()], ["deployed-assets.json"])
+        tool.save(self.ledger, {"live": "bbb", "attempted": [], "replaced": {}, "legacy": None})
+        self.assertEqual(self.state()["live"], "bbb")
+        self.assertEqual([p.name for p in self.ledger.parent.iterdir()], ["deployed-assets.json"])
 
     def test_before_any_deploy_only_the_legacy_paths_are_kept(self):
         self.build("aaa")

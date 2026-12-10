@@ -36,6 +36,7 @@ had been nearly all of a no-change run (about 3.5 of 3.9 s).
 """
 
 import hashlib
+import copy
 import json
 import re
 import sys
@@ -207,6 +208,13 @@ def load_vec_cache(path: Path, model: str, revision: str,
         return {}
 
 
+def cache_changed(on_disk: set[str], wanted: list[str]) -> bool:
+    """Whether the cache to keep, a vector for each of `wanted`, differs
+    from the one read (`on_disk`, its hashes): one embedded since, or one
+    no longer wanted."""
+    return on_disk != set(wanted)
+
+
 def save_vec_cache(path: Path, model: str, revision: str, dim: int,
                    cache: dict[str, np.ndarray]) -> None:
     """Atomically persist {hash: vector}. Empty cache writes an empty
@@ -296,6 +304,22 @@ def extract_document(html_path: Path) -> tuple[dict | None, list[dict]]:
     return _extract(url, html_path.read_text(encoding="utf-8", errors="replace"))
 
 
+PASSAGES = ("p", "li", "blockquote")
+
+
+def _own_text(el) -> str:
+    """An element's text less the passages inside it, which are passages
+    of their own: a blockquote's paragraphs, a list item's nested items
+    and a loose item's paragraphs were each indexed twice, once inside the
+    element around them (audit 2026-12-08, T10)."""
+    if el.find(PASSAGES) is None:
+        return el.get_text(" ", strip=True)
+    own = copy.copy(el)
+    for inner in own.find_all(PASSAGES):
+        inner.decompose()
+    return own.get_text(" ", strip=True)
+
+
 def _extract(url: str, raw: str) -> tuple[dict | None, list[dict]]:
     soup = BeautifulSoup(raw, HTML_PARSER)
 
@@ -320,6 +344,10 @@ def _extract(url: str, raw: str) -> tuple[dict | None, list[dict]]:
 
     paras   = []
     heading = title  # track current section heading
+    # What a page says twice (a sonnet quoted under three entries, an
+    # equation restated) is one passage of it: a second answers no query
+    # the first does not.
+    said: set[str] = set()
 
     for el in body.find_all(["h1", "h2", "h3", "h4", "p", "li", "blockquote"]):
         if el.name in ("h1", "h2", "h3", "h4"):
@@ -330,9 +358,10 @@ def _extract(url: str, raw: str) -> tuple[dict | None, list[dict]]:
         # passages of their own; the item around them would repeat them.
         if "footnote-item" in (el.get("class") or []):
             continue
-        ptext = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
-        if len(ptext) < MIN_PARA_CHARS:
+        ptext = re.sub(r"\s+", " ", _own_text(el)).strip()
+        if len(ptext) < MIN_PARA_CHARS or ptext in said:
             continue
+        said.add(ptext)
         paras.append({
             "url":     url,
             "title":   title,
@@ -436,6 +465,7 @@ def main() -> int:
     # --- Similar-links (page level, nomic, content-hash cached) ---
     cache       = load_vec_cache(PAGE_CACHE, PAGE_MODEL_NAME,
                                  PAGE_MODEL_REVISION, PAGE_DIM)
+    page_disk   = set(cache)
     page_inputs = [PAGE_PREFIX + p["text"] for p in pages]
     hashes      = [content_hash(t) for t in page_inputs]
     miss_idxs   = [i for i, h in enumerate(hashes) if h not in cache]
@@ -470,9 +500,12 @@ def main() -> int:
     page_vecs = np.stack([cache[h] for h in hashes]).astype(np.float32)
 
     # Prune the cache to only currently-present hashes so a deleted page
-    # doesn't keep its vector around forever. Then persist.
-    save_vec_cache(PAGE_CACHE, PAGE_MODEL_NAME, PAGE_MODEL_REVISION,
-                   PAGE_DIM, {h: cache[h] for h in hashes})
+    # doesn't keep its vector around forever. Then persist, when that
+    # changed it: every build rewrote the whole cache though every vector
+    # was found in it (audit 2026-12-08, T20).
+    if cache_changed(page_disk, hashes):
+        save_vec_cache(PAGE_CACHE, PAGE_MODEL_NAME, PAGE_MODEL_REVISION,
+                       PAGE_DIM, {h: cache[h] for h in hashes})
 
     index = faiss.IndexFlatIP(page_vecs.shape[1])
     index.add(page_vecs)
@@ -508,6 +541,7 @@ def main() -> int:
 
     pcache      = load_vec_cache(PARA_CACHE, PARA_MODEL_NAME,
                                  PARA_MODEL_REVISION, PARA_DIM)
+    para_disk   = set(pcache)
     para_inputs = [p["text"] for p in paragraphs]
     para_hashes = [content_hash(t) for t in para_inputs]
     para_miss   = [i for i, h in enumerate(para_hashes) if h not in pcache]
@@ -533,8 +567,9 @@ def main() -> int:
 
     # Assemble in original paragraph order; prune + persist the cache.
     para_vecs = np.stack([pcache[h] for h in para_hashes]).astype(np.float32)
-    save_vec_cache(PARA_CACHE, PARA_MODEL_NAME, PARA_MODEL_REVISION,
-                   PARA_DIM, {h: pcache[h] for h in para_hashes})
+    if cache_changed(para_disk, para_hashes):
+        save_vec_cache(PARA_CACHE, PARA_MODEL_NAME, PARA_MODEL_REVISION,
+                       PARA_DIM, {h: pcache[h] for h in para_hashes})
 
     atomic_write_bytes(SEMANTIC_BIN, para_vecs.tobytes())
 

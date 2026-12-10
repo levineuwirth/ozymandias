@@ -159,6 +159,28 @@ class ConvertImages(unittest.TestCase):
                          {"static/images/Mark.webp": "static/images/Mark.PNG"})
         self.assertIn("0 converted, 5 already present", self.convert())
 
+    def test_a_png_is_encoded_losslessly_and_one_made_lossily_is_made_again(self):
+        # D09: -q 85 blurred a drawing's edges and text.
+        log = self.root / "cwebp.log"
+        self.stubs = stub_bin(self.root / "logged", ["cwebp"],
+                              CWEBP.replace("#!/bin/sh\n", f"#!/bin/sh\necho \"$*\" >> {log}\n"))
+        self.write("content/blog/chart.PNG")
+        self.write("content/blog/lake.jpg")
+        self.assertIn("2 converted", self.convert())
+        said = {line.split()[-3].rsplit("/", 1)[-1]: line for line in log.read_text().splitlines()}
+        self.assertIn("-lossless", said["chart.PNG"])
+        self.assertNotIn("-q 85", said["chart.PNG"])
+        self.assertIn("-q 85", said["lake.jpg"])
+        self.assertNotIn("-lossless", said["lake.jpg"])
+        # A companion the record says was made at -q 85 is made again.
+        ledger = self.root / "data/derived-images.json"
+        state = json.loads(ledger.read_text(encoding="utf-8"))
+        entry = state["outputs"]["content/blog/chart.webp"]
+        self.assertEqual(entry.get("recipe"), "cwebp -lossless -metadata icc")
+        entry["recipe"] = "cwebp -q 85 -metadata icc"
+        ledger.write_text(json.dumps(state), encoding="utf-8")
+        self.assertIn("1 converted, 1 already present", self.convert())
+
     def test_its_own_companion_is_made_again_when_the_image_is_newer(self):
         image = self.write("content/blog/big/Lake.JPG")
         self.convert()

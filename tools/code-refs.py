@@ -118,6 +118,12 @@ def parse_link(match: re.Match) -> dict | None:
     rest = match["rest"].rstrip(".,;:").rstrip("/")
     if not rest:
         return None
+    # Owner and repository name a directory under the store, as the path
+    # does: GitHub has no repository "." or "..", and `..` climbed to
+    # code-refs/github/, which a private answer then removed whole (audit
+    # 2026-12-08, T11).
+    if repo in (".", ".."):
+        return None
     ref, _, path = rest.partition("/")
     path = urllib.parse.unquote(path)
     # The path becomes a filesystem path under the store; refuse anything
@@ -239,6 +245,10 @@ def ensure_commit(owner: str, repo: str, ref: str) -> dict:
         f"?per_page={MAX_COMMIT_FILES}"
     )
     files = data.get("files") or []
+    # The SHA names the snapshot's directory: an answer that is not one is
+    # refused, not written (T11).
+    if not FULL_SHA_RE.match(str(data.get("sha", ""))):
+        raise FetchError(f"{owner}/{repo}@{ref}: the API answered with no commit SHA")
     commit = {
         "sha": data["sha"],
         "message": data["commit"]["message"],
@@ -427,8 +437,13 @@ def cmd_fetch(_args) -> int:
     # Refusing an index entry is insufficient: every file in this store is
     # published. Remove confirmed-private repositories even when an unrelated
     # network failure prevents general garbage collection below.
+    github = (STORE_DIR / "github").resolve()
     for owner, repo in sorted(private_repositories):
         directory = STORE_DIR / "github" / owner / repo
+        # One repository's own directory, two below github/, and no other.
+        if directory.resolve().parent.parent != github:
+            print(f"code-refs: {owner}/{repo} names no repository directory — nothing removed", file=sys.stderr)
+            continue
         if directory.exists():
             shutil.rmtree(directory)
             print(f"code-refs: removed private repository snapshot {owner}/{repo}")

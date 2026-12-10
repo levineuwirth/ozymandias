@@ -46,6 +46,7 @@ import fnmatch
 import glob
 import html
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -90,9 +91,16 @@ PRIVATE_FILE_GLOBS = (
     "id_ecdsa*",
     "id_ed25519*",
     "checklist.md",
+    # A repository's notes to its agents, its local build notes and an
+    # interrupted write's debris (notes.tmp.md, index.tmp.npz): the
+    # source tree's, never the site's (audit 2026-12-08, T09).
+    "AGENTS.md",
+    "CLAUDE.md",
+    "IGNORE.txt",
+    "*.tmp.*",
 )
 
-PRIVATE_DIR_NAMES = frozenset({"__pycache__"})
+PRIVATE_DIR_NAMES = frozenset({"__pycache__", ".git", ".venv"})
 
 # compress-assets.sh and sign-site.sh write these alongside every artifact.
 SIDECAR_SUFFIXES = (".gz", ".br", ".sig")
@@ -187,6 +195,30 @@ NON_MARKUP_RE = re.compile(
 )
 IMG_ALT_RE = re.compile(r"(?<![\w-])alt(?:\s*=|\s|/?>|$)", re.IGNORECASE)
 
+# For links, anchors and images: a comment's markup is no element, and a
+# script's or style's body none either, though the <script src> itself is
+# fetched. `<!-- <div id="ghost"> -->` satisfied a link to #ghost (audit
+# 2026-12-08, T09).
+# One pass, so whichever comes first wins: a '<!--' inside a script does
+# not open a comment, nor a '<script>' inside a comment a script.
+NON_ELEMENT_RE = re.compile(r"<!--.*?-->|(<(script|style)\b[^>]*>).*?(</\2\s*>)",
+                            re.IGNORECASE | re.DOTALL)
+
+
+def markup_only(text: str) -> str:
+    """The text as a browser builds elements from it ('NON_MARKUP_RE'), the
+    script and style tags themselves kept."""
+    return NON_ELEMENT_RE.sub(lambda m: (m.group(1) or "") + (m.group(3) or ""), text)
+
+
+# A URL a script fetches from a data attribute: a transclusion's data-src,
+# a code reference's snapshot, a PDF link's own file. LINK_ATTR_RE leaves
+# data-* out, and these were not checked (T09).
+DATA_URL_RE = re.compile(
+    r"""<([a-z][a-z0-9-]*)\b[^>]*?(?<![\w-])data-(?:code-|pdf-)?src\s*=\s*["']([^"']*)["']""",
+    re.IGNORECASE,
+)
+
 # plugin-embeds: no <embed> or <object> in a page. Pandoc writes one for a
 # PDF used as an image (`![](x.pdf)`). The site's framing headers blank it
 # today, since every PDF carries X-Frame-Options: DENY, and the CSP's
@@ -213,6 +245,9 @@ RFC3339_RE = re.compile(
 )
 
 ATOM_NS = "{http://www.w3.org/2005/Atom}"
+SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+# tools/embed.py's PARA_DIM: the length of a paragraph's vector.
+SEMANTIC_DIM = 384
 
 
 # ---------------------------------------------------------------------------
@@ -493,6 +528,7 @@ class AnchorIndex:
 
     def add(self, rel: str, text: str) -> None:
         if rel not in self._anchors:
+            text = markup_only(text)
             found = ANCHOR_ID_RE.findall(text) + ANCHOR_NAME_RE.findall(text)
             self._anchors[rel] = {html.unescape(a) for a in found}
 
@@ -539,45 +575,47 @@ def check_links(
     fragment when the target is a page."""
     page_dir = os.path.dirname(rel)
     seen: set[str] = set()
-    for tag, attrs in LINK_TAG_RE.findall(text):
-        for raw in LINK_ATTR_RE.findall(attrs):
-            url = html.unescape(raw).strip()
-            if url in seen:
-                continue
-            seen.add(url)
-            parts = urlsplit(url)
-            if parts.scheme or parts.netloc or url.startswith("//"):
-                continue  # external, mailto:, data:, javascript:
-            path = unquote(parts.path)
-            if path.startswith(SERVER_ROUTES):
-                continue
+    text = markup_only(text)
+    found = [(tag, raw) for tag, attrs in LINK_TAG_RE.findall(text) for raw in LINK_ATTR_RE.findall(attrs)]
+    found += DATA_URL_RE.findall(text)
+    for tag, raw in found:
+        url = html.unescape(raw).strip()
+        if url in seen:
+            continue
+        seen.add(url)
+        parts = urlsplit(url)
+        if parts.scheme or parts.netloc or url.startswith("//"):
+            continue  # external, mailto:, data:, javascript:
+        path = unquote(parts.path)
+        if path.startswith(SERVER_ROUTES):
+            continue
 
-            target = resolve_target(site_dir, page_dir, path) if path else rel
-            if target is None and path.endswith(SIGNATURE_SUFFIX):
-                signed = path[: -len(SIGNATURE_SUFFIX)]
-                if resolve_target(site_dir, page_dir, signed) is not None:
-                    continue
-            if target is None:
-                report.error(
-                    "link-targets", f"{rel}: <{tag.lower()}> {url} resolves to nothing"
-                )
+        target = resolve_target(site_dir, page_dir, path) if path else rel
+        if target is None and path.endswith(SIGNATURE_SUFFIX):
+            signed = path[: -len(SIGNATURE_SUFFIX)]
+            if resolve_target(site_dir, page_dir, signed) is not None:
                 continue
+        if target is None:
+            report.error(
+                "link-targets", f"{rel}: <{tag.lower()}> {url} resolves to nothing"
+            )
+            continue
 
-            fragment = unquote(parts.fragment)
-            # The PDF.js viewer reads its fragment (#page=3) as its own
-            # parameters, not as an element's id.
-            if (
-                fragment in IMPLICIT_FRAGMENTS
-                or fragment.startswith(":~:")
-                or not target.endswith(".html")
-                or target.startswith("pdfjs/")
-            ):
-                continue
-            if not anchors.has(target, fragment):
-                where = "this page" if target == rel else target
-                report.error(
-                    "link-fragments", f"{rel}: {url} — no #{fragment} on {where}"
-                )
+        fragment = unquote(parts.fragment)
+        # The PDF.js viewer reads its fragment (#page=3) as its own
+        # parameters, not as an element's id.
+        if (
+            fragment in IMPLICIT_FRAGMENTS
+            or fragment.startswith(":~:")
+            or not target.endswith(".html")
+            or target.startswith("pdfjs/")
+        ):
+            continue
+        if not anchors.has(target, fragment):
+            where = "this page" if target == rel else target
+            report.error(
+                "link-fragments", f"{rel}: {url} — no #{fragment} on {where}"
+            )
 
 
 def missing_image_targets(site_dir: str, rel: str, text: str) -> list[str]:
@@ -586,7 +624,7 @@ def missing_image_targets(site_dir: str, rel: str, text: str) -> list[str]:
     missing: list[str] = []
     seen: set[str] = set()
 
-    for _tag, attrs in IMG_TAG_RE.findall(text):
+    for _tag, attrs in IMG_TAG_RE.findall(markup_only(text)):
         # An attribute's value is text: its character references are read
         # before it is taken as a URL (R&amp;D.png is the file R&D.png).
         candidates: list[str] = []
@@ -645,6 +683,11 @@ def site_feeds() -> list[str]:
     return [feed["path"] for feed in sitelib.site_config()["feeds"]]
 
 
+def site_url() -> str:
+    """The site's address (`site config`), without a trailing slash."""
+    return sitelib.site_config()["url"].rstrip("/")
+
+
 def site_switches() -> dict[str, bool]:
     """The site's switches as the generator resolves them (`site config`)."""
     return sitelib.site_config()["switches"]
@@ -682,9 +725,45 @@ def check_sitemap(site_dir: str, report: Report) -> None:
         report.error("sitemap", "sitemap.xml missing")
         return
     try:
-        ElementTree.parse(path)
+        root = ElementTree.parse(path).getroot()
     except ElementTree.ParseError as exc:
         report.error("sitemap", f"sitemap.xml is not well-formed: {exc}")
+        return
+    # Every <loc> is a page of this site that is there: a search engine
+    # told of one that is not finds a 404 (audit 2026-12-08, T09).
+    base = site_url()
+    for loc in root.iter(f"{SITEMAP_NS}loc"):
+        url = (loc.text or "").strip()
+        if not (url == base or url.startswith(base + "/")):
+            report.error("sitemap", f"<loc> {url} is not on {base}")
+            continue
+        path = unquote(urlsplit(url).path) or "/"
+        if resolve_target(site_dir, "", path) is None:
+            report.error("sitemap", f"<loc> {url} resolves to nothing")
+
+
+def check_semantic_index(site_dir: str, report: Report) -> None:
+    """T09 — the paragraph vectors and their metadata are read side by side
+    (semantic-search.js): a vector per entry, PARA_DIM float32s each. A
+    build that wrote one and not the other matched a query to another
+    paragraph's excerpt."""
+    report.check("semantic-index")
+    vectors = os.path.join(site_dir, "data", "semantic-index.bin")
+    meta = os.path.join(site_dir, "data", "semantic-meta.json")
+    if not (os.path.isfile(vectors) or os.path.isfile(meta)):
+        return
+    if not (os.path.isfile(vectors) and os.path.isfile(meta)):
+        report.error("semantic-index", "data/semantic-index.bin and data/semantic-meta.json are not both there")
+        return
+    try:
+        entries = len(json.loads(read_text(meta)))
+    except ValueError as exc:
+        report.error("semantic-index", f"data/semantic-meta.json is not JSON: {exc}")
+        return
+    size = os.path.getsize(vectors)
+    if size != entries * SEMANTIC_DIM * 4:
+        report.error("semantic-index", f"data/semantic-index.bin holds {size / (SEMANTIC_DIM * 4):g} vectors "
+                     f"for {entries} entries in data/semantic-meta.json")
 
 
 def check_404(site_dir: str, report: Report, *, as_error: bool) -> None:
@@ -937,6 +1016,8 @@ def check_score_pages(site_dir: str, report: Report) -> None:
     reader does not list is left over from an earlier engraving (or a
     movement withheld since); a listed page with no file is a hole."""
     report.check("score-pages")
+    # The music section's address is its directory's, which no site may
+    # change (Config.hs: only the writing sections take another address).
     music = os.path.join(site_dir, "music")
     # Without the music switch /music/ is no section of the engine's.
     if not site_switches()["music"] or not os.path.isdir(music):
@@ -1059,6 +1140,7 @@ def main(argv: list[str] | None = None) -> int:
     check_search_model(site_dir, report)
     check_photo_gps(site_dir, report)
     check_score_pages(site_dir, report)
+    check_semantic_index(site_dir, report)
 
     status = report.summarise(site_dir)
     if status and args.warn_only:

@@ -11,7 +11,8 @@ of it:
   panel's smallest and largest text (17 and 29px): no page may scroll
   sideways (WCAG 1.4.10 asks for 320px). Known exceptions are recorded in
   tests/browser-baseline/overflow.json, those at a chosen size with it
-  ("pdfjs|320|29px").
+  ("pdfjs|320|29px"). Nor may a box with overflow-x hidden or clip cut
+  off what it holds (clipped.json records the known ones).
 - motion_run.py, on routes.yaml's motion pages, in both browsers, with reduced
   motion asked for by the system or by the site's own setting: no
   animation, no transition, no smooth scrolling, and the slideshow does
@@ -104,6 +105,27 @@ class Layout(unittest.TestCase):
                         self.assertFalse(r["over"], f"{r['sw']}px wide in {r['cw']}px: "
                                                     f"{[o['el'] for o in r['offenders']]}")
         with self.subTest(part="known overflows still overflow"):
+            self.assertEqual([k for k in known if k not in found], [],
+                             "fixed: record it (UPDATE_BROWSER_BASELINE=1)")
+
+    def test_nothing_cut_off_sideways(self) -> None:
+        # AO2: a box with overflow-x hidden or clip hides what does not fit
+        # without widening the page, so the check above never saw it
+        # (.build-meta's values on phones, A03). Known ones are recorded in
+        # tests/browser-baseline/clipped.json, by page and element.
+        def label(key: str, px) -> str:
+            return key if px is None else f"{key}|{px}px"
+
+        found = sorted({f"{label(key, px)} {c['el']}" for (_, px), report in self.overflow.items()
+                        for key, r in report.items() for c in r.get("clipped", [])})
+        known = baseline("clipped", found)
+        if UPDATE_BASELINE:
+            return
+        self.maxDiff = None  # the list is the finding
+        with self.subTest(part="nothing new is cut off"):
+            self.assertEqual([f for f in found if f not in known], [],
+                             "cut off sideways: fix it, or record it (UPDATE_BROWSER_BASELINE=1)")
+        with self.subTest(part="known ones are still cut off"):
             self.assertEqual([k for k in known if k not in found], [],
                              "fixed: record it (UPDATE_BROWSER_BASELINE=1)")
 

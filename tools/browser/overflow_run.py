@@ -1,4 +1,7 @@
-"""Horizontal overflow at several widths.
+"""Horizontal overflow at several widths, and content cut off sideways: a
+box with overflow-x hidden or clip narrower than what it holds hides the
+rest without a scrollbar, which no page-width check sees (audit
+2026-12-08, AO2: .build-meta cut its values off on phones).
 usage: python overflow_run.py <browser> <outname> [--widths=320,1440] [--text-size=29] [route ...]
 """
 import sys
@@ -17,7 +20,20 @@ PROBE = r"""
 () => {
   const se = document.scrollingElement;
   const cw = se.clientWidth, sw = se.scrollWidth;
-  const res = {cw, sw, over: sw > cw, offenders: []};
+  const res = {cw, sw, over: sw > cw, offenders: [], clipped: []};
+  for (const el of [document.documentElement, ...document.querySelectorAll('*')]) {
+    const cs = getComputedStyle(el);
+    if (cs.overflowX !== 'hidden' && cs.overflowX !== 'clip') continue;
+    const r = el.getBoundingClientRect();
+    // Visually hidden text (1px boxes), and decoration hidden from
+    // assistive technology, clip on purpose; an ellipsis says it cut.
+    if (r.width <= 1 || r.height <= 1 || cs.textOverflow === 'ellipsis') continue;
+    if (el.closest('[aria-hidden="true"]')) continue;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      res.clipped.push({el: desc(el), cut: el.scrollWidth - el.clientWidth,
+                        text: (el.textContent || '').trim().slice(0, 60)});
+    }
+  }
   if (sw <= cw) return res;
   function clipped(el) {
     // true if some ancestor clips/scrolls horizontally (then el can't widen the page)
@@ -78,6 +94,8 @@ def run():
                     settle(page, 800)
                     r = page.evaluate(PROBE)
                     res[f'{name}|{w}'] = r
+                    if r['clipped']:
+                        print(name, w, 'clipped', [c['el'] for c in r['clipped']][:4], flush=True)
                     if r['over']:
                         print(name, w, r['sw'], '>', r['cw'], [o['el'] for o in r['offenders']][:4], flush=True)
                         page.screenshot(path=f'{SHOTS}/overflow-{browser_name}-{name}-{w}.png', full_page=False)

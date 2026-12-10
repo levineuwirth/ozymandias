@@ -139,15 +139,19 @@ neverPublish path =
         [ "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", ".env." ]
 
     infixes =
-        -- Unfinished drafts, whatever their type: notes.draft.md, fig.draft.svg.
-        [ ".draft." ]
+        -- Unfinished drafts, whatever their type: notes.draft.md, fig.draft.svg;
+        -- an interrupted write's debris: index.tmp.npz.
+        [ ".draft.", ".tmp." ]
 
     -- Dotfiles are already covered by Hakyll's default predicate; naming
     -- them keeps the intent legible if that default ever changes.
     exactNames =
         [ ".env", ".DS_Store", ".netrc", ".npmrc", ".pypirc"
         -- Planning checklists, at any depth.
-        , "checklist.md" ]
+        , "checklist.md"
+        -- A repository's notes to its agents and its local build notes
+        -- (audit 2026-12-08, T09).
+        , "AGENTS.md", "CLAUDE.md", "IGNORE.txt" ]
 
 -- | Directories in the site's tree that are not its input: the engine's
 --   demonstration site, which has content of its own, and cabal's build

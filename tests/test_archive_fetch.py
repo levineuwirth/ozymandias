@@ -10,6 +10,7 @@ import http.server
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -30,6 +31,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/missing.pdf":
             self.send_error(404)
             return
+        status = {"/gone.pdf": 410, "/refused.pdf": 403, "/busy.pdf": 429, "/broken.pdf": 503}.get(self.path)
+        if status:
+            self.send_error(status)
+            return
+        if self.path == "/slow.pdf":
+            time.sleep(2)
         self.send_response(200)
         if self.path == "/noarchive.pdf":
             self.send_header("X-Robots-Tag", "noarchive")
@@ -72,6 +79,26 @@ class Downloads(unittest.TestCase):
 
     def test_a_missing_document_is_dead_so_wayback_may_step_in(self):
         self.assertEqual(self.fetch("/missing.pdf")[0], "dead")
+
+    def test_a_passing_failure_is_a_skip_and_only_a_gone_document_is_dead(self):
+        # T08: 403, 429, 5xx and a timeout were "dead", and the Wayback
+        # fallback made a passing failure the snapshot for good.
+        for path, expected in (("/gone.pdf", "dead"), ("/refused.pdf", "skip"), ("/busy.pdf", "skip"),
+                               ("/broken.pdf", "skip")):
+            with self.subTest(path=path):
+                self.assertEqual(self.fetch(path)[0], expected)
+        with mock.patch.object(archive, "TIMEOUT", 0.5):
+            self.assertEqual(self.fetch("/slow.pdf")[0], "skip")
+
+    def test_a_network_hiccup_is_not_a_gone_document(self):
+        import socket, ssl, urllib.error
+        for reason, gone in ((ssl.SSLError("bad record"), False), (ConnectionResetError(), False),
+                             (socket.gaierror(socket.EAI_AGAIN, "try again"), False),
+                             (socket.gaierror(socket.EAI_NONAME, "no such host"), True),
+                             (ConnectionRefusedError(), True)):
+            with self.subTest(reason=reason):
+                self.assertIs(archive.gone(urllib.error.URLError(reason)), gone)
+        self.assertFalse(archive.gone(ConnectionResetError()))
 
     def test_noarchive_and_the_cap_are_skips_a_fallback_must_not_circumvent(self):
         for path in ("/noarchive.pdf", "/big.pdf"):

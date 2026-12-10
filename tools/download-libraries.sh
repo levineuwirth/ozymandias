@@ -72,6 +72,11 @@ no_site_copy "$group"
 dir="$(engine_path static)/$group"
 mkdir -p "$dir"
 
+# A download cut short (a failed curl under set -e, an interrupt) leaves
+# no .part behind (audit 2026-12-08, D11).
+part=""
+trap '[ -z "$part" ] || rm -f "$part"' EXIT
+
 for entry in "${files[@]}"; do
     IFS='|' read -r url name key <<<"$entry"
     target="$dir/$name"
@@ -84,6 +89,7 @@ for entry in "${files[@]}"; do
         rm -f "$target"
     fi
     echo "$group: fetching $name ($key)"
+    part="$target.part"
     curl -fsSL --progress-bar "$url" -o "$target.part"
     if ! pin_verify "$CHECKSUMS" "$key" "$target.part" "$group"; then
         rm -f "$target.part"
@@ -91,6 +97,7 @@ for entry in "${files[@]}"; do
         exit 1
     fi
     mv "$target.part" "$target"
+    part=""
 done
 
 echo "$group: vendored to $dir"

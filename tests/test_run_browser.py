@@ -261,7 +261,9 @@ class BrowserImports(unittest.TestCase):
             tools = Path(tmp) / "checkout/engine/tools"
             harness = pins = tools / "browser"
             harness.mkdir(parents=True)
-            shutil.copy2(engine_path("tools/sitelib.py"), tools / "sitelib.py")
+            # sitelib, and front_matter, which routes reads pages with.
+            for name in ("sitelib", "front_matter"):
+                shutil.copy2(engine_path(f"tools/{name}.py"), tools / f"{name}.py")
             for name in (script, "routes"):
                 shutil.copy2(engine_path(f"tools/browser/{name}.py"), harness / f"{name}.py")
             payload = b"// already verified axe fixture\n"

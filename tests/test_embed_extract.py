@@ -51,7 +51,7 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(embed._url_from_path(self.site / "about.html"), "/about.html")
 
     def test_paragraphs_carry_their_section_heading(self):
-        p = self.write("essays/a.html", page(f"<h1>Domination</h1><p>{PROSE}</p><h2>Proofs</h2><p>{PROSE}</p><p>Too short.</p>"))
+        p = self.write("essays/a.html", page(f"<h1>Domination</h1><p>{PROSE}</p><h2>Proofs</h2><p>Proved: {PROSE}</p><p>Too short.</p>"))
         doc, paras = embed.extract_document(p)
         self.assertEqual(doc["title"], "Domination")
         self.assertEqual([x["heading"] for x in paras], ["Domination", "Proofs"])
@@ -90,12 +90,30 @@ class ExtractTests(unittest.TestCase):
         body = (f"<h2>Last section</h2><p>{PROSE}</p>"
                 "<section class=\"footnotes\"><ol class=\"footnotes-list\">"
                 "<li id=\"fn-a\" class=\"footnote-item\"><span class=\"footnote-label\">a</span>"
-                f"<p>{note}</p><ul><li>{note}</li></ul></li></ol></section>")
+                f"<p>{note}</p><ul><li>{note.replace('paragraph', 'item')}</li></ul></li></ol></section>")
         doc, paras = embed.extract_document(self.write("n.html", page(body)))
         self.assertIn("A note's own paragraph", doc["text"])
         notes = [x for x in paras if x["text"].startswith("A note's")]
         self.assertEqual(len(notes), 2)
         self.assertEqual({x["heading"] for x in notes}, {"Notes"})
+
+    def test_a_passage_inside_another_is_indexed_once(self):
+        # T10: a blockquote's paragraphs, a nested item and a loose item's
+        # paragraph were indexed again inside the element around them.
+        line = "A line of the quoted sonnet, long enough to count as a passage. " * 2
+        lead = "The outer item's own words, which belong to it alone and nowhere else. " * 2
+        body = (f"<blockquote><p>{line}</p><p>{line.replace('A line', 'Another line')}</p></blockquote>"
+                f"<ul><li>{lead}<ul><li>{line.replace('A line', 'A nested item')}</li></ul></li>"
+                f"<li><p>{line.replace('A line', 'A loose item')}</p></li></ul>")
+        _, paras = embed.extract_document(self.write("q.html", page(body)))
+        texts = [x["text"] for x in paras]
+        self.assertEqual(len(texts), len(set(texts)), texts)
+        for start in ("A line", "Another line", "A nested item", "A loose item", "The outer item"):
+            self.assertEqual(sum(t.startswith(start) for t in texts), 1, (start, texts))
+        self.assertFalse([t for t in texts if "A nested item" in t and t.startswith("The outer")])
+        # And what a page repeats is one passage of it.
+        _, paras = embed.extract_document(self.write("r.html", page(f"<p>{line}</p><h2>Again</h2><p>{line}</p>")))
+        self.assertEqual(sum(x["text"].startswith("A line") for x in paras), 1)
 
     def test_long_paragraphs_are_truncated_and_excerpted(self):
         long = "word " * 400
@@ -140,6 +158,14 @@ class VectorCacheTests(unittest.TestCase):
         back = embed.load_vec_cache(self.path, "m", "r1", 4)
         self.assertEqual(set(back), {"h1", "h2"})
         self.assertTrue(self.np.array_equal(back["h1"], self.vec["h1"]))
+
+    def test_a_cache_read_whole_is_not_written_again(self):
+        # T20: every build rewrote both caches, every vector a hit.
+        embed.save_vec_cache(self.path, "m", "r1", 4, self.vec)
+        on_disk = set(embed.load_vec_cache(self.path, "m", "r1", 4))
+        self.assertFalse(embed.cache_changed(on_disk, ["h1", "h2", "h1"]))
+        self.assertTrue(embed.cache_changed(on_disk, ["h1"]))             # one to prune
+        self.assertTrue(embed.cache_changed(on_disk, ["h1", "h2", "h3"]))  # one embedded
 
     def test_another_model_revision_or_dimension_discards_it(self):
         embed.save_vec_cache(self.path, "m", "r1", 4, self.vec)

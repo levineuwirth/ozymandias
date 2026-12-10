@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 from tests._helpers import load_tool, requires_cabal, site_binary
+from tests.target import requires_switch
 
 archive = load_tool("archive.py", "archive_tool")
 sitelib = load_tool("sitelib.py")
@@ -89,7 +90,8 @@ class SlugTests(unittest.TestCase):
     def test_every_derived_slug_is_a_valid_one(self):
         for url in ("https://www.example.com/papers/Foo_Bar.pdf", "https://example.org/",
                     "https://example.com/" + "word-" * 30, "https://例え.テスト/記事"):
-            self.assertRegex(archive.derive_slug(url), archive.SLUG_RE)
+            # Whole, not found somewhere in it: assertRegex searches (T16).
+            self.assertTrue(archive.SLUG_RE.fullmatch(archive.derive_slug(url)), url)
 
     def test_a_manifest_that_is_not_yaml_is_named(self):
         with tempfile.TemporaryDirectory() as d:
@@ -193,7 +195,15 @@ class UrlEquivalenceTests(unittest.TestCase):
     def test_wayback_raw_url(self):
         self.assertEqual(archive.wayback_raw_url("https://web.archive.org/web/20200101000000/https://e.com/"),
                          "https://web.archive.org/web/20200101000000id_/https://e.com/")
-        self.assertEqual(archive.wayback_raw_url("https://e.com/"), "https://e.com/")
+        # Anything but a capture is refused, not fetched as it is (T08).
+        for other in ("https://e.com/", "file:///etc/passwd",
+                      "http://web.archive.org.evil.example/web/2020/https://e.com/"):
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                archive.wayback_raw_url(other)
+
+    def test_a_snapshot_posts_nowhere(self):
+        self.assertIn("form-action 'none'", archive.ARCHIVE_CSP)
+        self.assertIn("base-uri 'none'", archive.ARCHIVE_CSP)
 
 
 class LinkRotHysteresisTests(unittest.TestCase):
@@ -271,11 +281,16 @@ class ManifestPreScanTests(unittest.TestCase):
         import yaml
         manifest = self.tmp / "manifest.yaml"
         manifest.write_text(yaml.safe_dump(entries))
-        with mock.patch.object(archive, "MANIFEST", manifest), \
-             mock.patch.object(archive, "fetch_pdf", side_effect=AssertionError("fetched")), \
-             mock.patch.object(archive, "fetch_html", side_effect=AssertionError("fetched")):
-            with self.assertRaises(SystemExit):
-                archive.cmd_fetch()
+        # By a fetch, and by a Wayback submission, which read the manifest
+        # unchecked (T08).
+        for command in (archive.cmd_fetch, archive.cmd_wayback):
+            with self.subTest(command=command.__name__), \
+                 mock.patch.object(archive, "MANIFEST", manifest), \
+                 mock.patch.object(archive, "fetch_pdf", side_effect=AssertionError("fetched")), \
+                 mock.patch.object(archive, "fetch_html", side_effect=AssertionError("fetched")), \
+                 mock.patch.object(archive, "wayback_save", side_effect=AssertionError("submitted")):
+                with self.assertRaises(SystemExit):
+                    command()
 
     def test_two_hosts_deriving_one_slug(self):
         self.refused([{"url": "https://alice.github.io/"}, {"url": "https://bob.github.io/"}])
@@ -284,14 +299,14 @@ class ManifestPreScanTests(unittest.TestCase):
         self.refused([{"url": "https://example.com/x", "slug": "../x"}])
 
     # The site's own manifest, which a site keeps only with link archiving on.
-    @unittest.skipUnless(sitelib.switch_on("archive"), "the site's archive switch is off")
+    @requires_switch("archive")
     def test_the_live_manifest_passes(self):
         import yaml
         entries = yaml.safe_load((archive.MANIFEST).read_text()) or []
         slugs = [archive.entry_slug(e) for e in entries if e.get("url")]
         self.assertEqual(len(slugs), len(set(slugs)))
         for slug in slugs:
-            self.assertRegex(slug, archive.SLUG_RE)
+            self.assertTrue(archive.SLUG_RE.fullmatch(slug), slug)
 
 
 @unittest.skipUnless(HAVE_BS4, "beautifulsoup4 not installed")

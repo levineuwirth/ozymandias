@@ -33,7 +33,7 @@ set -euo pipefail
 # shellcheck source=tools/site-paths.sh
 source "$(dirname "$0")/site-paths.sh"
 REPO=$SITE_ROOT
-UNIT=site-build-profile.service
+UNIT="site-build-profile.service"
 UNIT_PATH=/etc/systemd/system/$UNIT
 FLAG=$REPO/.build-profiles/ARMED
 TIMEOUT_MIN=${TIMEOUT_MIN:-90}          # the whole run; greetd waits at most this long
@@ -78,8 +78,8 @@ Environment=PATH=$PATH
 $(toolchain_env)
 Environment=LANG=${LANG:-C.UTF-8}
 Environment=PYTHONUNBUFFERED=1
-ExecStartPre=/usr/bin/rm -f $FLAG
-ExecStart=/usr/bin/python3 $(engine_path tools/profile-build.py) --timeout-min $SCENARIO_TIMEOUT_MIN
+ExecStartPre=$(type -P rm) -f $FLAG
+ExecStart=$(type -P python3) $(engine_path tools/profile-build.py) --timeout-min $SCENARIO_TIMEOUT_MIN
 TimeoutStartSec=${TIMEOUT_MIN}min
 StandardOutput=journal+console
 StandardError=journal+console
@@ -128,8 +128,10 @@ case "${1:-}" in
         ;;
 esac
 
-for need in python3 cabal make /usr/bin/time; do
-    command -v "$need" >/dev/null || { echo "profile-build-arm: $need not found on PATH" >&2; exit 1; }
+# type -P: a program on PATH, not a shell's keyword (time) or builtin. The
+# unit names them where they are, which on NixOS is not /usr/bin (D08).
+for need in rm python3 cabal make time; do
+    type -P "$need" >/dev/null || { echo "profile-build-arm: $need not found on PATH" >&2; exit 1; }
 done
 
 unit=$(mktemp)

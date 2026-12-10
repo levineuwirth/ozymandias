@@ -8,6 +8,11 @@ runner lacked something, and a badge that goes green by skipping says
 nothing. The full suite is `make test` and `make test-clean` on the
 author's machine, and every deploy runs it.
 
+Every module that runs whole without the generator, a built _site or the
+media tools belongs here or in the site's list: a probe of fresh checkouts
+on 2026-12-09 found 21 left out, ten of them the engine's (audit
+2026-12-08, T07), and they were added.
+
 Chosen 2026-10-06 from `make test-clean`'s run: the modules with no skips
 there that use neither the generator nor ImageMagick, exiftool, Pagefind,
 brotli or Docker. The engine's are listed below; the site lists its own
@@ -47,12 +52,16 @@ SITE_ROOT = Path(os.environ.get("SITE_ROOT") or os.getcwd()).resolve()
 ENGINE = Path(__file__).resolve().parents[1]
 
 MODULES = [
-    "test_annotations", "test_asset_versions", "test_engine_license", "test_archive_fetch", "test_archive_probe", "test_build_inputs",
-    "test_build_time", "test_build_provenance", "test_check_site", "test_deploy_guard", "test_dynamic_assets",
-    "test_embed_extract", "test_font_sources", "test_fonts", "test_front_matter",
-    "test_js_dates", "test_override_review", "test_photo_tools", "test_pin_check",
-    "test_popup_providers", "test_prune_site", "test_score_reader", "test_sitelib", "test_switches",
-    "test_target", "test_thumbnails", "test_viz_lifecycle", "test_wikilink_routes", "test_with_lock",
+    "test_add_popup_source", "test_annotations", "test_archive_fetch", "test_archive_probe",
+    "test_asset_versions", "test_build_inputs", "test_build_provenance", "test_build_time",
+    "test_check_site", "test_css_layers", "test_css_tokens", "test_deploy_guard",
+    "test_dynamic_assets", "test_embed_extract", "test_engine_license", "test_extract_exif",
+    "test_font_sources", "test_fonts", "test_front_matter", "test_js_dates", "test_mtg_previews",
+    "test_override_review", "test_photo_tools", "test_pin_check", "test_popup_providers",
+    "test_preserve", "test_profile_build", "test_prune_site", "test_run_browser",
+    "test_score_reader", "test_serve", "test_sitediff", "test_sitelib", "test_switches", "test_target",
+    "test_test_clean", "test_thumbnails", "test_viz_lifecycle", "test_wikilink_routes",
+    "test_with_lock",
 ]
 SITE_CI = "tests/ci.yaml"
 

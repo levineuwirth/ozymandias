@@ -92,6 +92,9 @@ class CheckSiteTestCase(unittest.TestCase):
         switches = mock.patch.object(check_site, "site_switches", return_value={"music": True, "vita": True})
         switches.start()
         self.addCleanup(switches.stop)
+        url = mock.patch.object(check_site, "site_url", return_value="https://example.org")
+        url.start()
+        self.addCleanup(url.stop)
 
     def run_gate(self, *extra: str) -> tuple[int, str]:
         """Run the gate over the fixture, returning (exit code, output)."""
@@ -125,6 +128,21 @@ class CheckSiteTestCase(unittest.TestCase):
                     self.assertIn(name, output)
                 finally:
                     path.unlink()
+
+    def test_a_repository_s_own_files_fail(self):
+        # T09: notes to agents, scratch files, a repository or environment.
+        for rel in ("AGENTS.md", "essays/CLAUDE.md", "IGNORE.txt", "page.tmp.html",
+                    ".git/config", ".venv/pyvenv.cfg"):
+            with self.subTest(rel=rel):
+                path = self.site.write(rel, "private")
+                try:
+                    code, output = self.run_gate()
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(rel.split("/")[0] if rel.startswith(".") else rel, output)
+                finally:
+                    path.unlink()
+                    if rel.startswith("."):
+                        path.parent.rmdir()
 
     def test_private_note_fails(self):
         self.site.write("essays/private.local.html", PAGE)
@@ -493,9 +511,46 @@ class CheckSiteTestCase(unittest.TestCase):
 
     def test_data_attributes_are_not_links(self):
         self.link_page('<a href="/essays/one/" data-href="#nothing" '
-                       'data-src="/not/a/file">x</a>')
+                       'data-value="/not/a/file">x</a>')
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
+
+    def test_a_url_a_script_fetches_from_a_data_attribute_must_resolve(self):
+        # T09: a transclusion's, a code reference's and a PDF link's file.
+        for attr in ("data-src", "data-code-src", "data-pdf-src"):
+            with self.subTest(attr=attr):
+                self.link_page(f'<div {attr}="/not/a/file">x</div>')
+                code, output = self.run_gate()
+                self.assertEqual(code, 1, output)
+                self.assertIn("/not/a/file resolves to nothing", output)
+        self.link_page('<div class="transclude" data-src="/essays/one/#gone">x</div>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("no #gone on essays/one/index.html", output)
+
+    def test_markup_in_a_comment_or_a_script_is_no_element(self):
+        # T09: an id in a comment answered a link to it, and an image in
+        # one was looked for.
+        self.link_page('<!-- <div id="ghost"></div> --><a href="#ghost">x</a>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("no #ghost on this page", output)
+        self.link_page('<script>var s = \'<img src="/no.png" alt="">\';</script>'
+                       '<!-- <img src="/nor.png" alt=""> --><a href="/essays/one/">x</a>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        # A '<!--' in a script opens no comment that hides what follows.
+        self.link_page('<script>var s = "<!--";</script><div id="seen"></div><a href="#seen">x</a>'
+                       '<!-- --><a href="#gone">y</a>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("no #gone on this page", output)
+        self.assertNotIn("#seen", output)
+        # A script's own src is still fetched.
+        self.link_page('<script src="/js/missing.js"></script>')
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("/js/missing.js resolves to nothing", output)
 
     def test_missing_same_page_fragment_fails(self):
         # The citation defect: a bibliography back-link to the first
@@ -816,6 +871,34 @@ class CheckSiteTestCase(unittest.TestCase):
                 code, output = self.run_gate()
             self.assertEqual(code, 0, output)
             self.assertNotIn("cv.pdf is older", output)
+
+    def test_a_sitemap_names_only_this_site_s_pages_that_are_there(self):
+        # T09.
+        for loc, said in (("https://example.org/essays/gone/", "resolves to nothing"),
+                          ("https://elsewhere.example/", "is not on https://example.org")):
+            with self.subTest(loc=loc):
+                self.site.write("sitemap.xml", SITEMAP.replace(
+                    "<url><loc>https://example.org/</loc></url>",
+                    f"<url><loc>https://example.org/essays/one/</loc></url><url><loc>{loc}</loc></url>"))
+                code, output = self.run_gate()
+                self.assertEqual(code, 1, output)
+                self.assertIn(said, output)
+                self.assertNotIn("essays/one/ resolves", output)
+
+    def test_the_semantic_index_has_a_vector_per_entry(self):
+        # T09.
+        self.site.write("data/semantic-meta.json", '[{"url": "/"}, {"url": "/essays/one/"}]')
+        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 4 * 2))
+        code, output = self.run_gate()
+        self.assertEqual(code, 0, output)
+        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 4 * 3))
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("holds 3 vectors for 2 entries", output)
+        (self.root / "data/semantic-meta.json").unlink()
+        code, output = self.run_gate()
+        self.assertEqual(code, 1, output)
+        self.assertIn("not both there", output)
 
     def test_malformed_sitemap_fails(self):
         self.site.write("sitemap.xml", "<urlset><url>")

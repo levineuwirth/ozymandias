@@ -40,6 +40,22 @@ class Vendoring(unittest.TestCase):
             self.assertEqual(done.stdout.count("sha256 verified"), 5)
             self.assertTrue((model / "onnx/model_quantized.onnx").is_file())
 
+    def test_a_download_cut_short_leaves_no_part_file(self):
+        # D11: curl failing under set -e left its .part behind.
+        cut = '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\nprintf half > "$2"\nexit 18\n'
+        for script, args, directory in (("download-leaflet.sh", (), "leaflet"),
+                                        ("download-libraries.sh", ("vega",), "vega")):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.engine_in(root, script)
+                (root / "engine/tools/leaflet-checksums.sha256").write_text("")
+                (root / "engine/tools/library-checksums.sha256").write_text("")
+                env = script_env(stub_bin(root / "stubs", ["curl"], cut))
+                done = subprocess.run(["bash", f"engine/tools/{script}", *args], cwd=root, env=env,
+                                      capture_output=True, text=True, timeout=30)
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertEqual(list((root / "engine/static" / directory).rglob("*.part")), [])
+
     def test_a_download_left_in_the_site_is_refused(self):
         # The build serves a site file over the engine's, so a static/pdfjs,
         # leaflet or models kept from before the move would outrank the

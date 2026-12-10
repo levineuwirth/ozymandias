@@ -65,6 +65,11 @@ mkdir -p "$LEAFLET_DIR/images"
 # earlier run can never be silently accepted. Downloads land in a
 # .part temp and are only moved into place after verification — a
 # failed verification leaves nothing at the final path.
+# A download cut short (a failed curl under set -e, an interrupt) leaves
+# no .part behind (audit 2026-12-08, D11).
+part=""
+trap '[ -z "$part" ] || rm -f "$part"' EXIT
+
 for entry in "${files_to_fetch[@]}"; do
     IFS='|' read -r url_base local_path pin_key <<<"$entry"
     src_name="${local_path##*/}"
@@ -82,6 +87,7 @@ for entry in "${files_to_fetch[@]}"; do
 
     echo "leaflet: fetching $local_path ($pin_key)"
     tmp="$target.part"
+    part="$tmp"
     curl -fsSL --progress-bar "$url_base/$src_name" -o "$tmp"
     if ! pin_verify "$CHECKSUMS" "$pin_key" "$tmp" leaflet; then
         rm -f "$tmp"
@@ -89,6 +95,7 @@ for entry in "${files_to_fetch[@]}"; do
         exit 1
     fi
     mv "$tmp" "$target"
+    part=""
 done
 
 echo "leaflet: vendored to $LEAFLET_DIR"

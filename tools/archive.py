@@ -54,6 +54,8 @@ import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import urllib.error
@@ -98,7 +100,10 @@ ARCHIVE_CSP = (
     "default-src 'none'; img-src data:; "
     "style-src 'unsafe-inline'; style-src-elem 'unsafe-inline'; "
     "style-src-attr 'unsafe-inline'; font-src data:; "
-    "script-src 'none'; object-src 'none'; frame-src 'none'"
+    "script-src 'none'; object-src 'none'; frame-src 'none'; "
+    # A snapshot's form posts nowhere, and it names no other base for its
+    # links (audit 2026-12-08, T08).
+    "form-action 'none'; base-uri 'none'"
 )
 
 
@@ -277,10 +282,12 @@ def download(url: str, dest: Path, what: str = "",
     """Stream `url` into `dest` under the size cap, honouring an
     X-Robots-Tag: noarchive on the response. Returns the result and the URL
     the response came from (after redirects). The result is "ok"; "dead"
-    when the document itself could not be retrieved (DNS failure, refused
-    connection, timeout, HTTP error status — the cases where a Wayback
-    fallback is legitimate); or "skip" for a policy or local failure
-    (noarchive, the cap, disk) that a fallback must not circumvent. Only
+    when the document is gone (404 or 410, a host that does not resolve, a
+    refused connection — the cases where a Wayback fallback is legitimate);
+    or "skip" for a policy, local or passing failure (noarchive, the cap,
+    disk; a refusal, 403; too many requests, 429; a server error, 5xx; a
+    timeout), which a fallback must not circumvent or make permanent: the
+    next run asks again (audit 2026-12-08, T08). Only
     "ok" leaves a file. `what` and `cap_hint` complete the cap message.
     `headers`, when given, is filled with the response's headers."""
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
@@ -310,11 +317,29 @@ def download(url: str, dest: Path, what: str = "",
     except (urllib.error.URLError, TimeoutError) as exc:
         dest.unlink(missing_ok=True)
         err(f"{url}: fetch failed — {exc}")
-        return "dead", url             # HTTPError is a URLError subclass
+        if isinstance(exc, urllib.error.HTTPError):
+            exc.close()                            # the error response's body
+        return ("dead" if gone(exc) else "skip"), url
     except Exception as exc:                       # noqa: BLE001 — report any failure
         dest.unlink(missing_ok=True)
         err(f"{url}: fetch failed — {exc}")
         return "skip", url
+
+
+def gone(exc: Exception) -> bool:
+    """Whether a failed request says the document is gone, not that it could
+    not be had this time ('download')."""
+    if isinstance(exc, urllib.error.HTTPError):    # a URLError subclass
+        return exc.code in (404, 410)
+    reason = getattr(exc, "reason", exc)
+    # A timeout, a TLS failure, a reset or a DNS server that could not
+    # answer yet is this attempt's failure, not the document's.
+    if isinstance(reason, (TimeoutError, socket.timeout, ssl.SSLError,
+                           ConnectionResetError, ConnectionAbortedError)):
+        return False
+    if isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN:
+        return False
+    return True
 
 
 def fetch_pdf(url: str, dest: Path) -> str:
@@ -756,9 +781,13 @@ _WAYBACK_CAPTURE_RE = re.compile(
 def wayback_raw_url(capture: str) -> str:
     """The raw-bytes form of a Wayback capture URL: the `id_` flag after
     the timestamp serves the original response bytes, without the Wayback
-    toolbar or link rewriting. An unexpected shape passes through."""
+    toolbar or link rewriting. Anything else is refused: it passed through,
+    and a lookup's answer was fetched whatever it named, file:///etc/passwd
+    as readily as a capture (audit 2026-12-08, T08)."""
     m = _WAYBACK_CAPTURE_RE.match(capture)
-    return f"{m.group(1)}{m.group(2)}id_{m.group(3)}" if m else capture
+    if not m:
+        raise ValueError(f"not a Wayback capture URL: {capture!r}")
+    return f"{m.group(1)}{m.group(2)}id_{m.group(3)}"
 
 
 def fetch_from_wayback(url: str, entry: dict, slug_dir: Path
@@ -774,7 +803,11 @@ def fetch_from_wayback(url: str, entry: dict, slug_dir: Path
         err(f"{url}: original unreachable and the Wayback Machine has no "
             f"capture — skipped")
         return None
-    raw = wayback_raw_url(capture)
+    try:
+        raw = wayback_raw_url(capture)
+    except ValueError as exc:
+        err(f"{url}: {exc} — skipped")
+        return None
     # Wayback replays the original response headers as X-Archive-Orig-*;
     # a preserved noarchive directive is still the publisher's word, and
     # the dead original can no longer be asked directly.
@@ -1250,6 +1283,9 @@ def cmd_wayback() -> int:
     """
     manifest = load_yaml_list(MANIFEST)
     removed_norms = removed_canonical_forms()
+    # The manifest whole, as a fetch checks it: a slug climbing out of
+    # archive/ was read here unchecked (audit 2026-12-08, T08).
+    validate_manifest(manifest, removed_norms)
     backfilled = pending = 0
 
     for entry in manifest:

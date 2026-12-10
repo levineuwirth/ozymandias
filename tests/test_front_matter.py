@@ -24,6 +24,9 @@ class FrontMatterSplit(unittest.TestCase):
             "---\ntitle: A --- B\n---\nbody\n": ("title: A --- B", "body\n"),
             # Dots close, and CRLF is a newline.
             "---\r\ntitle: x\r\n...\r\nbody": ("title: x", "body"),
+            # Hakyll counts a dot as a dash (isDash), so a mixture closes too
+            # (the 2026-12-08 audit's T15 took this for a bug; it is Hakyll's).
+            "---\ntitle: x\n.-.\nbody": ("title: x", "body"),
             # A longer fence opens, closed only by one as long.
             "----\ndraft: true\n----\nb": ("draft: true", "b"),
             "----\ndraft: true\n---\nb": None,

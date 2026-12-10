@@ -325,6 +325,13 @@ def main() -> None:
         )
         sys.exit(1)
     collection_slug  = args.slug or slugify(f"{args.poet}-{args.collection}")
+    # The slug names a directory under content/poetry/: one a slug could
+    # be, as a derived one is. `--slug ../x` or `/tmp/x` wrote outside it
+    # (audit 2026-12-08, T12).
+    if args.slug and not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.slug):
+        print(f"error: --slug {args.slug!r} is not a slug (lowercase letters, digits and single hyphens)",
+              file=sys.stderr)
+        sys.exit(1)
     if not collection_slug or collection_slug == "-":
         print(
             f"error: collection slug is empty "
@@ -332,7 +339,8 @@ def main() -> None:
             file=sys.stderr,
         )
         sys.exit(1)
-    tags             = [t.strip() for t in args.tags.split(",")]
+    # "poetry, " is one tag, not a second, empty one (T12).
+    tags             = [t.strip() for t in args.tags.split(",") if t.strip()]
     out_dir          = POETRY_DIR / collection_slug
 
     text = source.read_text(encoding="utf-8", errors="replace")

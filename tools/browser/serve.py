@@ -68,7 +68,9 @@ def resolve(upath):
     for c in cands:
         if os.path.isfile(c):
             rc = os.path.realpath(c)
-            if rc.startswith(ROOT):
+            # Within the root, not beside it: /srv/site-old begins with
+            # /srv/site (audit 2026-12-08, T14).
+            if rc == ROOT or rc.startswith(ROOT + os.sep):
                 return rc
     return None
 
@@ -115,7 +117,7 @@ class H(BaseHTTPRequestHandler):
     def sec_headers(self, path):
         h = [('X-Content-Type-Options', 'nosniff'),
              ('Referrer-Policy', 'strict-origin-when-cross-origin'),
-             ('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()')]
+             ('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')]
         if args.mode == 'enforce':
             h.append(('Content-Security-Policy', args.csp))
         elif args.mode == 'report-only':
@@ -187,8 +189,12 @@ class H(BaseHTTPRequestHandler):
 
     def serve_404(self, head):
         fs = os.path.join(ROOT, '404.html')
-        with open(fs, 'rb') as f:
-            body = f.read()
+        # A site with no 404 page still answers 404, as nginx does.
+        try:
+            with open(fs, 'rb') as f:
+                body = f.read()
+        except FileNotFoundError:
+            body = b'<!doctype html><title>Not found</title><p>Not found.'
         hs = self.sec_headers('/404.html') + [('Content-Type', 'text/html')]
         self.send_body(404, hs, body, head)
 
@@ -215,8 +221,10 @@ class H(BaseHTTPRequestHandler):
             hs.append(('Content-Encoding', enc))
         hs.append(('Accept-Ranges', 'bytes'))
         if rng and not enc:
-            m = re.match(r'bytes=(\d*)-(\d*)$', rng.strip())
+            # bytes=-, with neither end, is no range: the whole file (T14).
+            m = re.match(r'bytes=(\d+-\d*|-\d+)$', rng.strip())
             if m:
+                m = re.match(r'bytes=(\d*)-(\d*)$', rng.strip())
                 total = len(body)
                 a, b = m.group(1), m.group(2)
                 if a == '':

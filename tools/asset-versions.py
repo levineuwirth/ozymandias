@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import re
 import shutil
 import sys
@@ -66,10 +67,16 @@ def prune(site: Path) -> list[str]:
     """Remove from SITE what a build no longer publishes: the generator never
     deletes an output, and the deploy decides what stays on the server."""
     keep = current(site)
-    gone = [p for p in sorted((site / "assets").iterdir()) if p.name != keep]
-    gone += [site / name for name in LEGACY if (site / name).exists()]
+    assets = site / "assets"
+    # A site with no assets yet has nothing to prune; a file among the
+    # versions (a stray, a sidecar) is pruned as one (audit 2026-12-08, T13).
+    gone = [p for p in sorted(assets.iterdir()) if p.name != keep] if assets.is_dir() else []
+    gone += [site / name for name in LEGACY if (site / name).exists() or (site / name).is_symlink()]
     for path in gone:
-        shutil.rmtree(path)
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
     return [str(path.relative_to(site)) for path in gone]
 
 
@@ -80,8 +87,19 @@ def load(ledger: Path) -> dict:
 
 
 def save(ledger: Path, state: dict) -> None:
+    # Whole or not at all: the ledger says what the server keeps, and a
+    # deploy interrupted mid-write left it truncated (audit 2026-12-08, X10).
     ledger.parent.mkdir(parents=True, exist_ok=True)
-    ledger.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    part = ledger.with_name(ledger.name + ".part")
+    try:
+        with part.open("w", encoding="utf-8") as out:
+            out.write(json.dumps(state, indent=1, sort_keys=True) + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, ledger)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def fresh(day: str, today: dt.date) -> bool:

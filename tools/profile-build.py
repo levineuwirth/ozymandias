@@ -2,10 +2,10 @@
 """profile-build.py — where a build spends its time.
 
 Runs a set of build scenarios and records, for each one: the wall time of
-every Makefile stage (from the "# ---- Stage N" lines make echoes), which
+every Makefile stage (from the "build: stage N, …" lines make echoes), which
 programs were on the CPU during each stage, CPU / iowait / disk throughput
 over time, the longest silent stretches of output and the line that preceded
-them, and /usr/bin/time -v totals (peak RSS, page faults, context switches).
+them, and GNU time -v totals (peak RSS, page faults, context switches).
 A short brotli quality sweep over the largest score pages tests the leading
 hypothesis for the cost of a full rebuild directly.
 
@@ -16,7 +16,8 @@ first build and nothing else competes for the CPU. It also runs by hand.
 
 Every build runs with SKIP_SNAPSHOT=1, so nothing is auto-committed, and
 nothing is signed, pushed or deployed. The "full" scenario runs
-`cabal run site -- clean` first, so it leaves a freshly rebuilt _site.
+`make clean` first, under the build's lock, so it leaves a freshly rebuilt
+_site.
 
 Results go to .build-profiles/<timestamp>/ (gitignored): summary.md first,
 then summary.json, and per scenario the timestamped log, the 1 s samples and
@@ -37,6 +38,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -51,7 +53,12 @@ import sitelib  # noqa: E402
 SITE_ROOT = sitelib.SITE_ROOT
 OUT_ROOT = SITE_ROOT / ".build-profiles"
 SAMPLE_SECONDS = 1.0
-STAGE_RE = re.compile(r"^# ---- (Stage \d+: .*?)\s*-*\s*$")
+# engine.mk's banners ("build: stage 1, compile"); the "# ---- Stage N:"
+# lines it once echoed matched nothing after it changed (audit
+# 2026-12-08, D08).
+STAGE_RE = re.compile(r"^build: (stage \d+, .*?)\s*$")
+# GNU time, wherever PATH has it (not /usr/bin on NixOS).
+TIME = shutil.which("time")
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 
 # name -> (description, command). Order is the default run order, and it
@@ -74,10 +81,12 @@ SCENARIOS: dict[str, tuple[str, list[str]]] = {
         ["make", "build"],
     ),
     "full": (
-        "cabal run site -- clean, then make build: the worst case, which "
+        "make clean, then make build: the worst case, which "
         "build-freshness.sh forces after any build/*.hs change, deletion or "
         "route-metadata edit",
-        ["sh", "-c", "cabal run -v0 site -- clean && make build"],
+        # make clean takes the build's lock, as make build does: a clean
+        # outside it emptied _site under a build or a deploy (D08).
+        ["sh", "-c", "make clean && make build"],
     ),
     "validate": (
         "make validate: both test suites and the site gate, as deploy runs them",
@@ -254,18 +263,19 @@ class Sampler(threading.Thread):
 def run_scenario(name: str, cmd: list[str], out: Path, timeout_s: int) -> dict:
     env = dict(os.environ, SKIP_SNAPSHOT="1")
     time_report = out / f"{name}.time.txt"
-    full_cmd = ["/usr/bin/time", "-v", "-o", str(time_report), *cmd] \
-        if Path("/usr/bin/time").exists() else cmd
+    full_cmd = [TIME, "-v", "-o", str(time_report), *cmd] if TIME else cmd
     lines: list[tuple[float, str]] = []
     t0 = time.monotonic()
     sampler = Sampler(t0)
     sampler.start()
     status = None
     with open(out / f"{name}.log", "w", encoding="utf-8") as log:
+        # A session of its own, so a timeout stops the whole build: killing
+        # time alone left make and the generator running (D08).
         proc = subprocess.Popen(full_cmd, cwd=SITE_ROOT, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace",
-                                bufsize=1)
-        killer = threading.Timer(timeout_s, proc.kill)
+                                bufsize=1, start_new_session=True)
+        killer = threading.Timer(timeout_s, kill_group, (proc,))
         killer.start()
         assert proc.stdout
         for line in proc.stdout:
@@ -294,8 +304,15 @@ def run_scenario(name: str, cmd: list[str], out: Path, timeout_s: int) -> dict:
     }
 
 
+def kill_group(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def stage_table(lines: list[tuple[float, str]], wall: float, samples: list[dict]) -> list[dict]:
-    marks = [(0.0, "before Stage 0")]
+    marks = [(0.0, "before stage 0")]
     for t, line in lines:
         m = STAGE_RE.match(line)
         if m:
@@ -303,7 +320,7 @@ def stage_table(lines: list[tuple[float, str]], wall: float, samples: list[dict]
     rows = []
     for i, (start, label) in enumerate(marks):
         end = marks[i + 1][0] if i + 1 < len(marks) else wall
-        if end - start < 0.05 and label == "before Stage 0":
+        if end - start < 0.05 and label == "before stage 0":
             continue
         window = [s for s in samples if start <= s["t"] < end] or [{}]
         rows.append({

@@ -28,10 +28,16 @@ from __future__ import annotations
 
 import functools
 import re
+import sys
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 import yaml
+
+# The engine's tools/, for front_matter: a page is read as the build reads
+# it, not by a pattern of this file's own (audit 2026-12-08, T14).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import front_matter as fm  # noqa: E402
 
 ROUTES_FILE = "tests/routes.yaml"
 NAMED = ("keyboard", "motion", "perf", "axe-skip", "dropcaps")
@@ -148,19 +154,16 @@ DIRECTORY_ENTRIES = ("essays", "music", "photography")
 # them and may serve at an address of its own.
 WRITING = ("essays", "blog", "poetry", "fiction")
 NOWHERE = r"(?!)"
-FRONT_MATTER = re.compile(r"\A-{3,}[ \t]*\n(.*?)\n-{3,}[ \t]*(?:\n|\Z)", re.S)
 
 
 def front_matter(path: Path) -> dict:
     """A Markdown file's front matter, or nothing."""
     if path.suffix != ".md" or not path.is_file():
         return {}
-    found = FRONT_MATTER.match(path.read_text(encoding="utf-8", errors="replace"))
     try:
-        meta = yaml.safe_load(found.group(1)) if found else None
+        return fm.load(path.read_text(encoding="utf-8", errors="replace"))
     except yaml.YAMLError:
         return {}
-    return meta if isinstance(meta, dict) else {}
 
 
 def is_draft(path: Path) -> bool:

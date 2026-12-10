@@ -57,6 +57,13 @@ class ParseLink(unittest.TestCase):
         self.assertIsNone(parse(f"https://github.com/o/r/blob/{SHA}/a/../../x"))
         self.assertIsNone(parse(f"https://github.com/o/r/blob/{SHA}/a/%2e%2e/x"))
 
+    def test_a_repository_named_dot_or_dot_dot_is_no_repository(self):
+        # T11: `..` climbed to code-refs/github/.
+        for repo in (".", ".."):
+            with self.subTest(repo=repo):
+                self.assertIsNone(parse(f"https://github.com/o/{repo}/tree/{SHA}"))
+        self.assertEqual(parse(f"https://github.com/o/.github/tree/{SHA}")["repo"], ".github")
+
     def test_trailing_punctuation_stripped(self):
         link = parse(f"see https://github.com/o/r/tree/{SHA}/profiler.")
         self.assertEqual(link["path"], "profiler")
@@ -295,6 +302,15 @@ class CommitSnapshots(unittest.TestCase):
 
     def stored(self) -> dict:
         return json.loads((code_refs.sha_dir("o", "r", SHA) / "commit.json").read_text())
+
+    def test_an_answer_without_a_commit_sha_is_refused(self):
+        # T11: its sha names the snapshot's directory.
+        for sha in ("..", "../../x", "", None, "A" * 40):
+            with self.subTest(sha=sha), mock.patch.object(
+                    code_refs, "api_json", lambda path: {"sha": sha, "commit": {"message": ""}}):
+                with self.assertRaises(code_refs.FetchError):
+                    code_refs.ensure_commit("o", "r", "main")
+        self.assertFalse(any(code_refs.STORE_DIR.rglob("commit.json")))
 
     def test_an_incomplete_answer_does_not_replace_a_full_snapshot(self):
         # GitHub sometimes answers a very large commit before computing its

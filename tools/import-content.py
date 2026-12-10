@@ -562,9 +562,10 @@ def yaml_frontmatter(meta: dict[str, Any]) -> str:
     """Render meta dict as YAML frontmatter.  Strips internal fields,
     uses block scalar (`|`) for multi-line strings."""
     cleaned = {k: v for k, v in meta.items() if k not in INTERNAL_FIELDS}
-    # Use yaml.dump with block style; sort_keys=False preserves insertion
-    # order so title/date come first.
-    raw = yaml.dump(cleaned, default_flow_style=False,
+    # Block style; sort_keys=False preserves insertion order so title/date
+    # come first. safe_dump: a value that is not plain data is an error, not
+    # a !!python/object tag the build's loader refuses (audit 2026-12-08, T15).
+    raw = yaml.safe_dump(cleaned, default_flow_style=False,
                     allow_unicode=True, sort_keys=False)
     return raw.strip()
 

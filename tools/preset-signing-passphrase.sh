@@ -96,14 +96,18 @@ if [ ! -x "$GPG_PRESET" ]; then
     exit 1
 fi
 
+# Every gpg program below reads the agent's home from it, as well as from
+# --homedir.
+export GNUPGHOME
+
 # Ensure the agent is running with our config.
-GNUPGHOME="$GNUPGHOME" gpg-connect-agent --homedir "$GNUPGHOME" /bye >/dev/null 2>&1 || true
+gpg-connect-agent --homedir "$GNUPGHOME" /bye >/dev/null 2>&1 || true
 
 read_passphrase
 
 # printf, not `echo -n`: a passphrase starting with -e/-n/-E would be
 # eaten as an echo option.
-printf '%s' "$PASSPHRASE" | GNUPGHOME="$GNUPGHOME" "$GPG_PRESET" --homedir "$GNUPGHOME" --preset "$KEYGRIP"
+printf '%s' "$PASSPHRASE" | "$GPG_PRESET" --homedir "$GNUPGHOME" --preset "$KEYGRIP"
 unset PASSPHRASE
 
 # The agent takes any string: a test signature, as sign-site.sh's pre-flight
@@ -111,7 +115,7 @@ unset PASSPHRASE
 # (D07).
 check="$(mktemp)"
 if ! sign_detached /dev/null "$check" >/dev/null 2>&1; then
-    GNUPGHOME="$GNUPGHOME" "$GPG_PRESET" --homedir "$GNUPGHOME" --forget "$KEYGRIP" || true
+    "$GPG_PRESET" --homedir "$GNUPGHOME" --forget "$KEYGRIP" || true
     echo "Error: that passphrase does not unlock $FINGERPRINT in $GNUPGHOME; nothing cached" >&2
     exit 1
 fi
