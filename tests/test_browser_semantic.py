@@ -81,7 +81,7 @@ for k in range(N):
     v = [0.0] * DIM
     v[0], v[1] = math.cos(math.radians(5 * k)), math.sin(math.radians(5 * k))
     VECTORS.append(v)
-INDEX = struct.pack(f"<{N * DIM}f", *[x for v in VECTORS for x in v])
+INDEX = struct.pack(f"<{N * DIM}e", *[x for v in VECTORS for x in v])   # float16, as embed.py writes
 
 
 def url(k: int) -> str:
@@ -307,7 +307,7 @@ class SemanticSearch(unittest.TestCase):
             "import fails": ({}, {"cdn": None}, MODEL_FAILED),
             "pipeline fails": ({"failLoad": True}, {}, MODEL_FAILED),
             "index missing": ({}, {"index": answer("", "text/plain", 404)}, INDEX_FAILED),
-            "index and meta disagree": ({}, {"index": answer(INDEX[:DIM * 4 * 5],
+            "index and meta disagree": ({}, {"index": answer(INDEX[:DIM * 2 * 5],
                                                              "application/octet-stream")}, INDEX_FAILED),
         }
         for browser in BROWSERS:

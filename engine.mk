@@ -31,15 +31,23 @@ endif
 VENV_PY := .venv/bin/python3
 PY      := $(if $(wildcard $(VENV_PY)),$(VENV_PY),python3)
 
-# The environment, from the engine's Python project (engine/pyproject.toml
-# and uv.lock) into the site's own .venv: two sites sharing an engine
-# cannot change packages under each other's build. UV_PROJECT_ENVIRONMENT
-# is absolute because uv resolves a relative one against the project.
-# --locked, not --frozen: a lock that no longer matches pyproject.toml is
+# The environment, in the site's own .venv: two sites sharing an engine
+# cannot change packages under each other's build. From the site's own
+# Python project when it has one (pyproject.toml and uv.lock beside this
+# Makefile, naming the engine as a path dependency, with the site's own
+# packages besides: docs/starting-a-site.md), else from the engine's,
+# with its "embed" extra. UV_PROJECT_ENVIRONMENT is absolute because uv
+# resolves a relative one against the project. --locked, not --frozen: a
+# lock that no longer matches its pyproject.toml, or the engine's, is
 # refused instead of installed as it stands, which would leave a new
-# dependency out without a word. Re-lock with `uv lock --project engine`.
+# dependency out without a word. Re-lock with `uv lock` (a site's own
+# project) or `uv lock --project engine`.
 venv:
-	UV_PROJECT_ENVIRONMENT="$(CURDIR)/.venv" uv sync --locked --project engine
+ifneq ($(wildcard pyproject.toml),)
+	UV_PROJECT_ENVIRONMENT="$(CURDIR)/.venv" uv sync --locked
+else
+	UV_PROJECT_ENVIRONMENT="$(CURDIR)/.venv" uv sync --locked --extra embed --project engine
+endif
 
 # ---------------------------------------------------------------------------
 # Inter-process lock  (B06)
@@ -107,12 +115,14 @@ CHECK_SITE_FLAGS ?=
 # What a build reads besides content/: the engine, the site's sources its
 # rules read (overrides.yaml, which settles which file wins, among them:
 # audit 2026-12-08, D06), and what else the site compiles or publishes
-# (SITE_INPUTS).
+# (SITE_INPUTS). A site's own Python project (pyproject.toml, uv.lock), when
+# it has one, fixes the versions embed.py computes related links and the
+# semantic index with (docs/starting-a-site.md).
 # The build records them for the browser tests (tools/build-inputs.py), and
 # a site's deploy can refuse a tree that differs from HEAD in any of them.
 # Expanded where it is used, so SITE_INPUTS counts wherever the site sets it.
 BUILD_INPUTS = engine templates static data tools site.yaml overrides.yaml code-refs archive \
-	cabal.project cabal.project.freeze Makefile $(SITE_INPUTS)
+	cabal.project cabal.project.freeze Makefile $(wildcard pyproject.toml uv.lock) $(SITE_INPUTS)
 
 # ---------------------------------------------------------------------------
 # build

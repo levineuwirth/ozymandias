@@ -71,10 +71,12 @@ import System.Directory        (doesFileExist, getModificationTime)
 import System.IO.Unsafe        (unsafePerformIO)
 import System.FilePath         (makeRelative, splitDirectories, takeDirectory, takeFileName, (</>))
 import HtmlUrls                (isRelative, mapUrlsRead, resolveAgainst)
-import System.IO               (hPutStrLn, stderr)
+import System.IO               (IOMode (..), hPutStrLn, stderr, withBinaryFile)
+import qualified Data.ByteString          as BS
+import qualified Data.Text.Encoding       as TE
+import qualified Data.Text.Encoding.Error as TEE
 import Text.Read               (readMaybe)
 import qualified Data.Text     as T
-import qualified Data.Text.IO  as TIO
 import qualified Data.Yaml     as Y
 import Text.Pandoc             (runPure, readMarkdown, writeHtml5String, writePlain, Pandoc(..), Block(..), Inline(..))
 import Text.Pandoc.Options     (ReaderOptions, WriterOptions(..), HTMLMathMethod(..))
@@ -1754,10 +1756,12 @@ scoreThumb item = do
 --   not worth reading into memory to learn its page shape.
 svgAspect :: FilePath -> IO (Maybe String)
 svgAspect path = do
-    r <- try (TIO.readFile path) :: IO (Either IOException T.Text)
+    -- The first 4 KiB, not the file: scores run to half a megabyte a page
+    -- and the whole of each was read for its first line (audit HO2).
+    r <- try (withBinaryFile path ReadMode (\h -> BS.hGet h 4096)) :: IO (Either IOException BS.ByteString)
     return $ case r of
         Left _     -> Nothing
-        Right body -> ratioOf (T.take 2048 body)
+        Right body -> ratioOf (T.take 2048 (TE.decodeUtf8With TEE.lenientDecode body))
   where
     ratioOf head' =
         case viewBoxRatio head' of

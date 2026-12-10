@@ -744,7 +744,7 @@ def check_sitemap(site_dir: str, report: Report) -> None:
 
 def check_semantic_index(site_dir: str, report: Report) -> None:
     """T09 — the paragraph vectors and their metadata are read side by side
-    (semantic-search.js): a vector per entry, PARA_DIM float32s each. A
+    (semantic-search.js): a vector per entry, PARA_DIM float16s each. A
     build that wrote one and not the other matched a query to another
     paragraph's excerpt."""
     report.check("semantic-index")
@@ -761,8 +761,8 @@ def check_semantic_index(site_dir: str, report: Report) -> None:
         report.error("semantic-index", f"data/semantic-meta.json is not JSON: {exc}")
         return
     size = os.path.getsize(vectors)
-    if size != entries * SEMANTIC_DIM * 4:
-        report.error("semantic-index", f"data/semantic-index.bin holds {size / (SEMANTIC_DIM * 4):g} vectors "
+    if size != entries * SEMANTIC_DIM * 2:
+        report.error("semantic-index", f"data/semantic-index.bin holds {size / (SEMANTIC_DIM * 2):g} vectors "
                      f"for {entries} entries in data/semantic-meta.json")
 
 

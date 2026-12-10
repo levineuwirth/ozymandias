@@ -388,6 +388,17 @@ class ConvertImages(unittest.TestCase):
         self.assertIn("1 converted, 0 already present", self.convert())
         self.assertEqual(self.companions(), {"content/blog/lake.webp": made("lake.jpg", "y")})
 
+    def test_images_of_one_name_converted_at_once_each_get_their_own(self):
+        # Encodings run in parallel (DO4); each is handed its image's bytes
+        # in a file of its own name, so two of one name must not share one.
+        self.stubs = stub_bin(self.root / "slow", ["cwebp"], CWEBP.replace("#!/bin/sh\n", "#!/bin/sh\nsleep 0.2\n"))
+        for i in range(12):
+            self.write(f"content/photography/s{i}/cover.jpg", f"picture {i}")
+        self.assertIn("12 converted", self.convert())
+        self.assertEqual(self.companions(), {f"content/photography/s{i}/cover.webp": made("cover.jpg", f"picture {i}")
+                                             for i in range(12)})
+        self.assertEqual(len(self.record()), 12)
+
     def test_a_companion_of_an_older_recipe_is_made_again(self):
         # cwebp's default dropped the image's color profile; companions
         # made so are made again, once, with it kept (audit 2026-12-08, M02).

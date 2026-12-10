@@ -195,11 +195,14 @@ while IFS= read -r -d '' debris; do
 done < <(find "$SITE_DIR" -type f \( -name '*.gz.tmp' -o -name '*.br.tmp' \) -print0)
 
 # --- Sweep 2: compress ------------------------------------------------------
+# Sixty-four files a shell, not one: a shell each was 1,738 bash starts
+# a build (audit 2026-12-08, DO4). A failed file still fails the sweep.
 if ! find "$SITE_DIR" -type f \( "${find_predicates[@]}" \) \
         -not -name '*.gz' \
         -not -name '*.br' \
         -print0 \
-    | xargs -0 -P "$(nproc 2>/dev/null || echo 4)" -I {} bash -c 'compress_one "$@"' _ {}
+    | xargs -0 -P "$(nproc 2>/dev/null || echo 4)" -n 64 \
+        bash -c 'rc=0; for f; do compress_one "$f" || rc=1; done; exit $rc' _
 then
     echo "compress-assets: one or more sidecars failed to verify — aborting" >&2
     exit 1

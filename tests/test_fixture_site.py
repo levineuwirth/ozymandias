@@ -1375,7 +1375,7 @@ class FixtureBuilds(unittest.TestCase):
         self.assertNotIn("Example Site", titles.values())
         try:
             embed = load_tool("embed.py", "embed_for_the_fixture")
-        except ImportError as exc:                  # faiss, numpy or bs4 missing: no .venv
+        except ImportError as exc:                  # numpy or bs4 missing: no .venv
             self.skipTest(f"embed.py's dependencies are not installed: {exc}")
         with unittest.mock.patch.object(embed, "SITE_DIR", site):
             page, passages = embed.extract_document(site / "essays/long/index.html")

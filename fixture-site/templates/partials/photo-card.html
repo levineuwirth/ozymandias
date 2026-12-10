@@ -6,7 +6,7 @@
 <li class="photo-card"$if(orientation)$ data-orientation="$orientation$"$endif$>
     <figure class="fixture-card">
         <a class="photo-card-link" href="$canonical-url$">
-            $if(photo-url)$<img class="photo-card-img" src="$photo-url$"$if(photo-srcset)$ srcset="$photo-srcset$" sizes="auto, 48rem"$endif$ alt="$if(alt)$$plain(alt)$$else$$plain(title)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$>$else$$if(photo)$<img class="photo-card-img" src="$photo$" alt="$if(alt)$$plain(alt)$$else$$plain(title)$$endif$" loading="lazy" decoding="async">$endif$$endif$
+            $if(photo-url)$<img class="photo-card-img" src="$photo-url$"$if(photo-srcset)$ srcset="$photo-srcset$" sizes="auto, 48rem"$endif$ alt="$if(alt)$$plain(alt)$$endif$" loading="lazy" decoding="async"$if(width)$ width="$width$"$endif$$if(height)$ height="$height$"$endif$>$else$$if(photo)$<img class="photo-card-img" src="$photo$" alt="$if(alt)$$plain(alt)$$endif$" loading="lazy" decoding="async">$endif$$endif$
         </a>
         <figcaption class="photo-card-meta"><span class="photo-card-title">$title$</span>$if(captured-iso)$ <time class="photo-card-date" datetime="$captured-iso$">$captured-display$</time>$endif$</figcaption>
     </figure>

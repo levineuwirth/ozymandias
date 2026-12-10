@@ -39,7 +39,10 @@ NOTICE = "LICENSE"
 # site's, neither standing in for the other, so neither is an override. Only
 # the notice goes unscanned. So is anything under REPOSITORY_DIRS: each
 # repository's CI is its own.
-REPOSITORY_FILES = {NOTICE, "README.md"}
+# A site's Python project (pyproject.toml, uv.lock) names the engine as a
+# dependency and locks it with the site's own packages: beside the engine's,
+# not over it (docs/starting-a-site.md).
+REPOSITORY_FILES = {NOTICE, "README.md", "pyproject.toml", "uv.lock"}
 REPOSITORY_DIRS = (".github/",)
 FONTS = "tools/fonts.yaml"
 

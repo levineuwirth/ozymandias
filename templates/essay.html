@@ -42,7 +42,7 @@
             $toc$
         </nav>
     </aside>
-    <main id="markdownBody" data-pagefind-body$if(no-collapse)$ data-no-collapse$endif$>
+    <main id="markdownBody"$if(search-exclude)$ data-pagefind-ignore="all"$else$ data-pagefind-body$endif$$if(no-collapse)$ data-no-collapse$endif$>
         $body$
     </main>
 </div>

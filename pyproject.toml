@@ -3,32 +3,46 @@ name = "ozymandias-tools"
 version = "0.1.0"
 description = "Build-time tooling for sites on Ozymandias"
 requires-python = ">=3.14"
+# No upper bounds but one (transformers, in the "embed" extra, with its reason):
+# uv.lock holds every version, and `uv sync --locked`
+# never moves one; an upgrade is a deliberate `uv lock --upgrade`, made
+# and tested as a change of its own (audit 2026-12-08, T19).
 dependencies = [
     # Visualization
-    "matplotlib>=3.9,<4",
-    "altair>=5.4,<6",
-    # Embedding pipeline
-    # Upper bounds are intentionally generous (next major) but always
-    # present so that an unrelated `uv sync` upgrade can't silently pull
-    # an API-breaking 4.x release. Bump deliberately when validating.
-    "sentence-transformers>=3.4,<4",
-    "faiss-cpu>=1.9,<2",
-    "numpy>=2.0,<3",
-    "beautifulsoup4>=4.12,<5",
-    # CPU-only torch — avoids pulling ~3 GB of CUDA libraries
-    "torch>=2.5,<3",
+    "matplotlib>=3.9",
+    # The embedding pipeline's own: the models are the "embed" extra.
+    "numpy>=2.0",
+    "beautifulsoup4>=4.12",
     # Photography pipeline
     # Pillow handles EXIF reading when exiftool is not installed (the
     # preferred path); colorthief computes the 5-color palette strip.
     # PyYAML is used to write the sidecar files alongside each photo.
-    "pillow>=10.0,<12",
-    "colorthief>=0.2,<1",
-    "pyyaml>=6.0,<7",
+    "pillow>=10.0",
+    "colorthief>=0.2",
+    "pyyaml>=6.0",
+    "lxml>=5",
+]
+
+[project.optional-dependencies]
+# The models embed.py runs (tools/embed.py: data/similar-links.json and the
+# semantic index), imported only when a page or paragraph is not in its
+# cache. About a gigabyte, most of it torch, left out where nothing is
+# embedded, as in CI (audit 2026-12-08, T18). An extra, not a dependency
+# group, so that a site's own pyproject.toml can ask for it:
+# "ozymandias-tools[embed]". A site without one gets it from `make venv`.
+embed = [
+    "sentence-transformers>=3.4",
+    # CPU-only torch: avoids pulling ~3 GB of CUDA libraries.
+    "torch>=2.5",
     # Not imported by this repo: required at runtime by nomic-embed's
     # remote modeling code (nomic-bert-2048, loaded by embed.py's page
     # pass under trust_remote_code with a pinned code_revision).
-    "einops>=0.8.2,<1",
-    "lxml>=5,<7",
+    "einops>=0.8.2",
+    # The one upper bound, for a reason: that remote code (pinned above)
+    # calls PreTrainedModel.get_extended_attention_mask, which transformers
+    # 5 removed ('NomicBertModel' object has no attribute ...), so the page
+    # pass fails on it. Lift it with a code_revision that runs on 5.
+    "transformers<5",
 ]
 
 [dependency-groups]
@@ -47,4 +61,12 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 
-[tool.uv]
+# Installable, so that a site's pyproject.toml can name the engine as a
+# path dependency and lock the engine's requirements with its own. The
+# wheel holds nothing: the tools run from engine/tools/, as scripts.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true

@@ -117,6 +117,7 @@ PAGES = "scores"
 # half-assembled set). Gitignored; Hakyll skips dot-directories.
 STAGING = SITE_ROOT / ".music-import"
 AUDIO = "realization.mp3"
+LOSSLESS = "realization.wav"    # in the scratch directory only, before a cut
 TIMING = "timing.json"
 THUMB = "thumb.webp"
 # The frontispiece is at most 17.5rem wide (280 px at the default text size,
@@ -203,7 +204,7 @@ def export_one(source: Path, target: Path, *extra: str, timeout: int = 600,
 
 
 def export(source: Path, outdir: Path, pdf_name: str | None, audio: bool,
-           engraver: str = "mscore") -> dict:
+           engraver: str = "mscore", lossless: bool = False) -> dict:
     """Export everything a piece needs into outdir, a scratch directory.
     Nothing published is touched until all of it has succeeded.
 
@@ -222,9 +223,15 @@ def export(source: Path, outdir: Path, pdf_name: str | None, audio: bool,
     if audio:
         # Muse Sounds renders at roughly six times real time: a fifty-minute
         # symphony takes the better part of ten minutes.
-        realization = outdir / AUDIO
-        export_one(source, realization, "--sound-profile", "MuseSounds",
-                   "-b", "128", timeout=3 * 3600)
+        # Lossless when it is to be cut (encode_realization encodes it then):
+        # cutting MuseScore's MP3 encoded the sound twice (audit MO3).
+        if lossless:
+            realization = outdir / LOSSLESS
+            export_one(source, realization, "--sound-profile", "MuseSounds", timeout=3 * 3600)
+        else:
+            realization = outdir / AUDIO
+            export_one(source, realization, "--sound-profile", "MuseSounds",
+                       "-b", "128", timeout=3 * 3600)
         if engraver != "mscore":
             playback = outdir / "playback.mpos"
             export_one(source, playback)
@@ -414,18 +421,23 @@ def selection(spec: str | None, sections: int) -> int | None:
     return None if k == sections else k
 
 
-def trim_audio(path: Path, seconds: float) -> None:
-    """Cut the realization at `seconds` with a short fade, in place."""
-    out = path.with_name("trimmed-" + path.name)
-    fade = min(2.0, seconds / 4)
-    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path),
-                        "-t", f"{seconds:.3f}",
-                        "-af", f"afade=t=out:st={max(0.0, seconds - fade):.3f}:d={fade:.3f}",
+def encode_realization(wav: Path, seconds: float | None) -> Path:
+    """The realization as published, from MuseScore's lossless export: an
+    MP3 at 128 kbps, encoded once, cut at `seconds` with a short fade when
+    only the leading movements are published. The lossless file goes."""
+    out = wav.with_name(AUDIO)
+    cut: list[str] = []
+    if seconds is not None:
+        fade = min(2.0, seconds / 4)
+        cut = ["-t", f"{seconds:.3f}",
+               "-af", f"afade=t=out:st={max(0.0, seconds - fade):.3f}:d={fade:.3f}"]
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), *cut,
                         "-codec:a", "libmp3lame", "-b:a", "128k", str(out)],
                        capture_output=True, text=True)
     if r.returncode != 0 or not out.exists() or out.stat().st_size == 0:
-        die(f"could not trim the realization (ffmpeg exit {r.returncode}):\n{r.stderr[-2000:]}")
-    out.replace(path)
+        die(f"could not encode the realization (ffmpeg exit {r.returncode}):\n{r.stderr[-2000:]}")
+    wav.unlink()
+    return out
 
 
 def roman(n: int) -> str:
@@ -740,7 +752,8 @@ def install(slug: str, source: Path, pdf: bool, audio: bool, force: bool, new: b
     meta = score_meta(source)
     with tempfile.TemporaryDirectory(prefix="music-import-") as tmp:
         tmpdir = Path(tmp)
-        got = export(source, tmpdir, f"{slug}.pdf" if pdf else None, audio, engraver)
+        got = export(source, tmpdir, f"{slug}.pdf" if pdf else None, audio, engraver,
+                     lossless=movements_spec is not None)
         root = read_mscx(source)
         mvts = movements(root, got["mpos"], float(meta.get("duration", 0)))
         k = selection(movements_spec, len(mvts) if len(mvts) > 1 else 0)
@@ -771,7 +784,8 @@ def install(slug: str, source: Path, pdf: bool, audio: bool, force: bool, new: b
                 follow["events"] = [e for e in follow["events"] if e[0] < cut["ms"]]
                 follow["movements"] = follow["movements"][:k]
                 follow["duration"] = round(cut["ms"] / 1000, 2)
-                trim_audio(got["audio"], cut["ms"] / 1000)
+            if got["audio"].name == LOSSLESS:
+                got["audio"] = encode_realization(got["audio"], cut["ms"] / 1000 if cut else None)
 
         # The timing was measured on the pages as exported; only now shrink.
         before, after = shrink_pages(slug, got["pages"])

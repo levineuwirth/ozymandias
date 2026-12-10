@@ -58,11 +58,13 @@ again.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -245,22 +247,37 @@ def plan(records: derived_images.Records) -> tuple[Slots, list[Path]]:
     return slots, convertible
 
 
+# Encodings at once. cwebp is the cost; the records are written one at a
+# time, under RECORDS (audit 2026-12-08, DO4: a recipe change re-made every
+# WebP one after another).
+WORKERS = os.cpu_count() or 4
+RECORDS = threading.Lock()
+
+
 def convert(records: derived_images.Records, convertible: list[Path]) -> int:
     converted = present = 0
     left: list[Path] = []
     unsettled: list[Path] = []
+    todo: list[tuple[Path, Path]] = []
+    for image in convertible:
+        companion = companion_of(image)
+        if records.declared_for(companion) is not None:
+            present += 1
+        elif not records.may_write(companion, PRODUCER, image):
+            left.append(companion)
+        elif records.fresh(companion, PRODUCER, image, recipe=recipe_of(image)):
+            present += 1
+        else:
+            print(f"  webp  {show(image)}")
+            todo.append((image, companion))
     with tempfile.TemporaryDirectory(prefix="convert-webp-") as scratch:
-        for image in convertible:
-            companion = companion_of(image)
-            if records.declared_for(companion) is not None:
-                present += 1
-            elif not records.may_write(companion, PRODUCER, image):
-                left.append(companion)
-            elif records.fresh(companion, PRODUCER, image, recipe=recipe_of(image)):
-                present += 1
-            else:
-                print(f"  webp  {show(image)}")
-                settled = convert_one(records, image, companion, Path(scratch))
+        def one(job: tuple[Path, Path]) -> bool | None:
+            # A scratch directory each: two images may share a name.
+            own = Path(tempfile.mkdtemp(dir=scratch))
+            return convert_one(records, job[0], job[1], own)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            for (image, companion), settled in zip(todo, pool.map(one, todo)):
                 if settled is None:
                     left.append(companion)
                     continue
@@ -293,8 +310,10 @@ def convert_one(records: derived_images.Records, image: Path, companion: Path, s
         with tempfile.TemporaryDirectory(dir=companion.parent, prefix=".convert-") as stage:
             encoded = Path(stage) / "companion.tmp"
             cwebp_of(taken, image, scratch, encoded)
-            if not records.publish(encoded, companion, PRODUCER, image, taken, derived_images.digest(encoded),
-                                   recipe=recipe_of(image)):
+            with RECORDS:
+                published = records.publish(encoded, companion, PRODUCER, image, taken,
+                                            derived_images.digest(encoded), recipe=recipe_of(image))
+            if not published:
                 return None
         if derived_images.still(image, taken):
             return True

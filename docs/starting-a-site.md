@@ -51,6 +51,18 @@ the files. Beyond those:
   banner partial included.
 - **`tests/`.** Three files the engine's own tests read of every site (see
   "Tests" below). Without them `make test` fails on a clean checkout.
+- **`pyproject.toml` and `uv.lock`, once the site has Python of its own.**
+  Without them `make venv` syncs the engine's project, with its `embed`
+  extra, into the site's `.venv`. A site whose own code imports anything
+  (a CV builder that renders with jinja2, say) declares it in a project
+  of its own instead, which names the engine as a path dependency
+  and repeats what a dependent does not inherit: the `dev` group
+  (playwright), the models as `"ozymandias-tools[embed]"` in a group CI
+  can leave out, and the CPU-only torch index. Copy an existing site's. Start its lock from the engine's (`cp engine/uv.lock .`,
+  then `uv lock`), or it resolves everything afresh to the newest
+  versions; after any change to either `pyproject.toml`, `uv lock` again.
+  An import that nothing declares works only while something else happens
+  to bring it: jinja2 came with torch, until CI stopped installing torch.
 
 ## The skin
 

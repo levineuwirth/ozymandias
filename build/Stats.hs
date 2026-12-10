@@ -1108,6 +1108,10 @@ statsPage title abstract markPath toc htmlContent = do
                      <> constField "abstract"     abstract
                      <> constField "description"  abstract
                      <> constField "build"        "true"
+                     -- Telemetry, not writing: its tables matched keyword
+                     -- searches for words the essays use (audit 2026-12-08,
+                     -- O15). templates/essay.html, as page.html.
+                     <> constField "search-exclude" "true"
                      <> monogramSvgFieldFor markPath
                      <> standingFieldFor markPath
                      <> hasMonogramFieldFor markPath

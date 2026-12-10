@@ -32,7 +32,7 @@ def ordinal_buttons() -> dict[str, list[tuple[int, str]]]:
     text = SEARCH_MD.read_text(encoding="utf-8")
     buttons: dict[str, list[tuple[int, str]]] = {}
     for field, index, label in re.findall(
-            r'<button class="[^"]*filter-ordinal-btn[^"]*" data-field="([^"]+)"'
+            r'<button [^>]*class="[^"]*filter-ordinal-btn[^"]*" data-field="([^"]+)"'
             r' data-index="(\d+)">([^<]*)</button>', text):
         buttons.setdefault(field, []).append((int(index), label))
     return buttons

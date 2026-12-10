@@ -67,14 +67,11 @@ class ThumbnailContractTests(unittest.TestCase):
         # A gradient rather than flat colour: a flat image survives any
         # resampling filter, so it would not distinguish a working
         # resize from a broken one.
-        image = Image.new("RGB", size)
-        image.putdata(
-            [
-                (x * 255 // max(1, size[0] - 1), y * 255 // max(1, size[1] - 1), 128)
-                for y in range(size[1])
-                for x in range(size[0])
-            ]
-        )
+        # Built by Pillow, not pixel by pixel: putdata over a 2400px
+        # image's 3.8M tuples was half the engine's CI run (audit T17).
+        across = Image.linear_gradient("L").rotate(90).resize(size)
+        down = Image.linear_gradient("L").resize(size)
+        image = Image.merge("RGB", (across, down, Image.new("L", size, 128)))
         image.save(path, format="JPEG", quality=90)
         os.utime(path, (OLD, OLD))
         return path
@@ -85,9 +82,7 @@ class ThumbnailContractTests(unittest.TestCase):
         image = Image.new("RGBA", size, (10, 120, 200, 255))
         # Punch a fully transparent block in the top-left quadrant, big
         # enough that it survives the downscale to 480px.
-        for y in range(size[1] // 2):
-            for x in range(size[0] // 2):
-                image.putpixel((x, y), (0, 0, 0, 0))
+        image.paste((0, 0, 0, 0), (0, 0, size[0] // 2, size[1] // 2))
         image.save(path, format="PNG")
         os.utime(path, (OLD, OLD))
         return path

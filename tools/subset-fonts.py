@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """subset-fonts.py — the site's web fonts, from their upstream releases.
 
-    UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv run --frozen --project engine \
+    UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv run --no-sync --project engine \
         --with fonttools --with brotli engine/tools/subset-fonts.py
 
 The site's tools/fonts.yaml names each family's upstream sources, the

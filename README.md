@@ -453,9 +453,12 @@ lacks, for a site that doesn't push the engine itself.
 
 - **Related links:** `tools/embed.py` computes page embeddings into the
   site's `data/similar-links.json`; it needs `make venv`, and without it the
-  build skips them with a notice. The Python project is this repository's
-  (`pyproject.toml`, `uv.lock`); the environment is the site's `.venv`.
-  After editing `engine/pyproject.toml`, re-lock with `uv lock --project engine`.
+  build skips them with a notice. The models are the engine's `embed` extra
+  (`pyproject.toml`, `uv.lock`); the environment is the site's `.venv`,
+  synced from the site's own Python project when it has one
+  (docs/starting-a-site.md), else from the engine's. After editing
+  `engine/pyproject.toml`, re-lock with `uv lock --project engine`, and a
+  site with its own project with `uv lock` as well.
 - **Semantic search:** `make download-model` fetches the quantized model
   `static/js/semantic-search.js` uses, and `make download-libraries` the
   transformers.js library and ONNX runtime it runs the model in (and Vega,

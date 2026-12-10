@@ -249,9 +249,13 @@ seriesStatsCtx =
     <> field "series-iso-span"   isoSpan
     <> field "series-locations" locationList
   where
-    children i = loadSeriesChildrenFor i
+    -- The children's identifiers and front matter, not their pages: eight
+    -- fields each loaded every child's rendered body to read its metadata
+    -- (audit HO3). getMatches and getMetadata record the dependencies
+    -- loadAll did, less the bodies, which no field reads.
+    children i = getMatches (seriesChildrenPattern i)
 
-    childMeta i = children i >>= mapM (getMetadata . itemIdentifier)
+    childMeta i = children i >>= mapM getMetadata
 
     fileSize dir meta = case lookupString "photo" meta of
         Just p | not (null p) -> do
@@ -356,14 +360,17 @@ seriesStatsCtx =
 -- | A series landing's children: the photographs 'seriesCtx' lists and the
 --   statistics fields count.
 loadSeriesChildrenFor :: Item a -> Compiler [Item String]
-loadSeriesChildrenFor parent = do
+loadSeriesChildrenFor = loadAll . seriesChildrenPattern
+
+-- | A series' photographs: the entries beside its index.md.
+seriesChildrenPattern :: Item a -> Pattern
+seriesChildrenPattern parent =
     let ident = itemIdentifier parent
         slug  = takeFileName (takeDirectory (toFilePath ident))
-        pat   = fromGlob ("content/photography/" ++ slug ++ "/*.md")
-            .&&. complement
-                    (fromGlob ("content/photography/" ++ slug ++ "/index.md"))
-            .&&. hasNoVersion
-    loadAll pat
+    in fromGlob ("content/photography/" ++ slug ++ "/*.md")
+        .&&. complement
+                (fromGlob ("content/photography/" ++ slug ++ "/index.md"))
+        .&&. hasNoVersion
 
 -- | Route a photography entry to its public URL. The pattern check on
 --   @takeFileName@ distinguishes flat (@content/photography/<slug>.md@)

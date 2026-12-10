@@ -21,7 +21,7 @@
   note: the site's site stylesheet, in the site layer
 - site: templates/partials/photo-card.html
   engine: templates/partials/photo-card.html
-  reviewed: 0d0dd0b8952378f58d217d8b4b191a7a30171b79
+  reviewed: 14b8476b3249a1c6e8a189df0883e65453738318
   note: a figure with its caption, keeping the card's hooks, and a probe of the contract's photo fields
 - site: templates/photography-index.html
   engine: templates/photography-index.html

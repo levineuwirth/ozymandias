@@ -1,7 +1,7 @@
 /* semantic-search.js — Client-side semantic search using paragraph embeddings.
  *
  * At build time, tools/embed.py produces:
- *   /data/semantic-index.bin   raw Float32Array (N_paragraphs × 384 dims)
+ *   /data/semantic-index.bin   raw float16 (N_paragraphs × 384 dims)
  *   /data/semantic-meta.json   [{url, title, heading, excerpt}, ...]
  *
  * At query time, transformers.js embeds the user's query with all-MiniLM-L6-v2
@@ -10,7 +10,8 @@
  *
  * Model: Xenova/all-MiniLM-L6-v2 (~22 MB quantized, cached by browser after first load)
  * Model files served from /models/all-MiniLM-L6-v2/ (same-origin; run tools/download-model.sh)
- * Index format: raw little-endian Float32, shape [N, 384], unit-normalized
+ * Index format: raw little-endian float16, shape [N, 384], unit-normalized,
+ * widened to a Float32Array on load (halfToFloat)
  *
  * The library, transformers.js, and the ONNX runtime it runs the model in
  * are served same-origin too (/transformers/, tools/download-libraries.sh,
@@ -72,6 +73,24 @@
        semantic-meta.json before the first resolves. */
     var loadIndexPromise = null;
 
+    /* The index is float16, half the download of float32 (tools/embed.py).
+       Float16Array is not in every browser this site serves, so the halves
+       are widened here, once: sign, exponent and mantissa moved into a
+       float32's places, subnormals scaled by hand. */
+    function halfToFloat(buffer) {
+        var view = new DataView(buffer), out = new Float32Array(buffer.byteLength >> 1);
+        var scale = [];   /* 2^(e-15) for each exponent, 2^-24 for subnormals */
+        for (var e = 0; e < 31; e++) scale.push(Math.pow(2, (e || 1) - 15) / (e ? 1 : 1024));
+        for (var i = 0; i < out.length; i++) {
+            var h = view.getUint16(2 * i, true), exp = (h >> 10) & 0x1f, man = h & 0x3ff;
+            var x = exp === 0x1f ? (man ? NaN : Infinity)
+                  : exp === 0    ? man * scale[0]
+                  : (1024 + man) / 1024 * scale[exp];
+            out[i] = h & 0x8000 ? -x : x;
+        }
+        return out;
+    }
+
     function loadIndex() {
         if (indexReady) return Promise.resolve();
         if (loadIndexPromise) return loadIndexPromise;
@@ -86,7 +105,7 @@
                 return r.json();
             }),
         ]).then(function (results) {
-            vectors   = new Float32Array(results[0]);
+            vectors   = halfToFloat(results[0]);
             meta      = results[1];
             /* Consistency check: a stale CDN-cached bin/json pair would
                otherwise produce NaN scores and silently garbage ranking. */

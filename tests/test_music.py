@@ -502,12 +502,31 @@ class ImporterTests(unittest.TestCase):
         once = music_import.shrink_page(SAMPLE_PAGE, "piece-3-")
         self.assertEqual(music_import.shrink_page(once, "piece-3-"), once)
 
+    def test_a_realization_is_encoded_once_and_cut_with_a_fade(self) -> None:
+        """Cut, from the lossless export: one MP3 encoding (audit MO3),
+        ending at the cut, and the WAV gone."""
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("ffmpeg not installed")
+        for seconds, length in ((4.0, 4.0), (None, 10.0)):
+            with self.subTest(cut=seconds):
+                wav = self.tmp / music_import.LOSSLESS
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+                                "-i", "sine=frequency=440:duration=10", str(wav)], check=True)
+                out = music_import.encode_realization(wav, seconds)
+                self.assertEqual(out.name, music_import.AUDIO)
+                self.assertFalse(wav.exists())
+                probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_name",
+                                        "-of", "default=nw=1:nk=1", str(out)],
+                                       capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual(probe[0], "mp3")
+                self.assertAlmostEqual(float(probe[1]), length, delta=0.1)
+
     # -- installing an import (audit M09) -------------------------------------
 
     def fake_export(self, pages: int):
         page = SAMPLE_PAGE
 
-        def export(source, outdir, pdf_name, audio, engraver="mscore"):
+        def export(source, outdir, pdf_name, audio, engraver="mscore", lossless=False):
             files = []
             for i in range(1, pages + 1):
                 f = outdir / f"page-{i}.svg"
@@ -909,7 +928,7 @@ class BuiltMusicPageTests(unittest.TestCase):
             with self.subTest(piece=d.name):
                 page = self.html(f"music/{d.name}/score/index.html")
                 buttons = [(n.strip(), int(p)) for p, n in re.findall(
-                    r'<button class="score-reader-mvt" data-page="(\d+)"[^>]*>([^<]*)</button>', page)]
+                    r'<button [^>]*class="score-reader-mvt" data-page="(\d+)"[^>]*>([^<]*)</button>', page)]
                 published = [m for m in self.fm[d.name].get("movements") or [] if not m.get("status")]
                 self.assertEqual(buttons, [(m["name"], m["page"]) for m in published])
                 timing = re.search(r'data-timing="([^"]+)"', page)

@@ -16,7 +16,7 @@ from tests._helpers import load_tool
 
 try:
     embed = load_tool("embed.py", "embed_tool")
-except ImportError as exc:          # faiss, numpy or bs4 missing: no .venv
+except ImportError as exc:          # numpy or bs4 missing: no .venv
     embed = None
     MISSING = str(exc)
 

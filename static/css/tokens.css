@@ -255,18 +255,6 @@
 }
 
 :root {
-    --score-thumbnail-mix-blend-mode: multiply;
-    --score-thumbnail-filter: none;
-    --score-thumbnail-opacity: 1;
-}
-
-[data-theme="dark"] {
-    --score-thumbnail-filter: invert(1);
-    --score-thumbnail-mix-blend-mode: screen;
-    --score-thumbnail-opacity: 0.8;
-}
-
-:root {
     --shelf-detail-opacity: 0.75;
     --score-thumbnail-mix-blend-mode: multiply;
     --score-thumbnail-filter: none;

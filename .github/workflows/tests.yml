@@ -11,6 +11,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The tests read the repository and nothing else (audit 2026-12-08, D10).
+permissions:
+  contents: read
+
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -55,6 +59,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: ozymandias/uv.lock
+      # Without the "embed" extra: torch and the models, a gigabyte that no
+      # test here runs (pyproject.toml; audit 2026-12-08, T18).
       - name: Python environment (uv.lock)
         run: uv sync --locked --project ozymandias
         env:

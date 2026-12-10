@@ -77,23 +77,11 @@
 }
 
 
-/* Hierarchy markers — parent up, children right-and-down.
-   Subtle enough that it reads at a glance without calling attention. */
+/* The hierarchy marker: the parent, up. Subtle enough that it reads at a
+   glance without calling attention. No template marks a child. */
 .see-also-parent .see-also-name::before {
     content: "↑ ";
     color: var(--text-faint);
-}
-
-
-.see-also-child {
-    padding-left: 0.9rem;
-}
-
-
-.see-also-child .see-also-name::before {
-    content: "↳ ";
-    color: var(--text-faint);
-    padding-right: 0.1em;
 }
 
 

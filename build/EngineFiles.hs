@@ -242,13 +242,12 @@ cssBundles =
         , Switched ["epistemic"] "modules/epistemic", Switched ["viz"] "modules/viz"
         , Switched ["pdf-viewer"] "modules/pdf", Switched ["marks", "epistemic"] "modules/marks"
         , Switched ["math", "music"] "modules/exhibits" ])
+    -- The score reader's page holds the reader and its settings and nothing
+    -- else: twelve sheets more (the TOC's, search's, sections', callouts',
+    -- the stage's, the aftermatter's, and the modules') matched nothing on
+    -- it and were a third of the bundle (audit 2026-12-08, VO2).
     , ("score", Just "music",
-        map Always [ "tokens", "theme", "fonts", "reset", "nav", "toc", "metadata", "aftermatter"
-                   , "collapse", "search", "callouts", "stage" ]
-        ++ [ Switched ["epistemic"] "modules/epistemic", Switched ["transclusion"] "modules/transclusion"
-           , Switched ["code"] "modules/syntax", Switched ["code"] "modules/copy"
-           , Switched ["pdf-viewer"] "modules/pdf" ]
-        ++ map Always [ "touch", "modules/score-reader", "site" ])
+        map Always [ "tokens", "theme", "fonts", "reset", "nav", "touch", "modules/score-reader", "site" ])
     ]
 
 -- | Each bundle the site builds, with the files in it, by its switches.

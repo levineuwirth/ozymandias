@@ -5,7 +5,7 @@ embed.py — Build-time embedding pipeline.
 Produces two outputs from _site/**/*.html:
 
   data/similar-links.json       Page-level similarity (for "Related" footer section)
-  data/semantic-index.bin       Paragraph vectors as raw Float32 array (N × PARA_DIM)
+  data/semantic-index.bin       Paragraph vectors as raw little-endian float16 (N × PARA_DIM)
   data/semantic-meta.json       Paragraph metadata: [{url, title, heading, excerpt}]
 
 Two models, one process:
@@ -43,7 +43,6 @@ import sys
 import zipfile
 from pathlib import Path
 
-import faiss
 import numpy as np
 from bs4 import BeautifulSoup
 
@@ -507,15 +506,19 @@ def main() -> int:
         save_vec_cache(PAGE_CACHE, PAGE_MODEL_NAME, PAGE_MODEL_REVISION,
                        PAGE_DIM, {h: cache[h] for h in hashes})
 
-    index = faiss.IndexFlatIP(page_vecs.shape[1])
-    index.add(page_vecs)
-    scores_all, indices_all = index.search(page_vecs, TOP_N + 1)
+    # Every page against every other, exactly: a few hundred normalised
+    # vectors are one matrix product, which faiss's flat index only
+    # wrapped (audit 2026-12-08, T18). Best first; a tie, in page order.
+    scores_all = page_vecs @ page_vecs.T
+    k = min(TOP_N + 1, len(pages))
+    indices_all = np.argsort(-scores_all, axis=1, kind="stable")[:, :k]
 
     similar: dict[str, list] = {}
     for i, page in enumerate(pages):
         neighbours = []
-        for rank in range(TOP_N + 1):
-            j, score = int(indices_all[i, rank]), float(scores_all[i, rank])
+        for rank in range(k):
+            j = int(indices_all[i, rank])
+            score = float(scores_all[i, j])
             if j == i or score < MIN_SCORE:
                 continue
             neighbours.append({"url": pages[j]["url"], "title": pages[j]["title"],
@@ -571,7 +574,10 @@ def main() -> int:
         save_vec_cache(PARA_CACHE, PARA_MODEL_NAME, PARA_MODEL_REVISION,
                        PARA_DIM, {h: pcache[h] for h in para_hashes})
 
-    atomic_write_bytes(SEMANTIC_BIN, para_vecs.tobytes())
+    # Shipped as float16, half the download: every search over the real
+    # index ranked the same ten passages as at float32, scores within 1e-4
+    # (audit 2026-12-08, O15). The cache keeps float32.
+    atomic_write_bytes(SEMANTIC_BIN, para_vecs.astype("<f2").tobytes())
 
     meta = [{"url": p["url"], "title": p["title"],
              "heading": p["heading"], "excerpt": p["excerpt"]}

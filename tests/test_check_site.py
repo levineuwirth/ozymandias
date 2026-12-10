@@ -888,10 +888,10 @@ class CheckSiteTestCase(unittest.TestCase):
     def test_the_semantic_index_has_a_vector_per_entry(self):
         # T09.
         self.site.write("data/semantic-meta.json", '[{"url": "/"}, {"url": "/essays/one/"}]')
-        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 4 * 2))
+        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 2 * 2))
         code, output = self.run_gate()
         self.assertEqual(code, 0, output)
-        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 4 * 3))
+        (self.root / "data/semantic-index.bin").write_bytes(b"\0" * (384 * 2 * 3))
         code, output = self.run_gate()
         self.assertEqual(code, 1, output)
         self.assertIn("holds 3 vectors for 2 entries", output)
