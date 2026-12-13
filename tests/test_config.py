@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from typing import Any
 from xml.etree import ElementTree
 
 import yaml
@@ -25,6 +26,8 @@ def standalone(source, route, **settings):
 
 @requires_cabal
 class ConfigTests(unittest.TestCase):
+    config: dict[str, Any]
+
     @classmethod
     def setUpClass(cls):
         cls.binary = site_binary()
