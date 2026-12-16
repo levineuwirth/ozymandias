@@ -25,20 +25,22 @@ global.document = {
     return selector === 'script.vega-spec'
       ? [{textContent: '{}', closest: () => container}] : [container];
   },
-  // A one-pixel canvas, as browsers have it: a fillStyle it cannot read
-  // leaves the last; a painted pixel reads back as its sRGB values. This
-  // one reads hex and the named colors below (tests/test_browser_viz_ink.py
+  // The color probe, as browsers have it: a backgroundColor the browser
+  // cannot read leaves the last, and the computed one is rgb(), or oklch()
+  // as written. This one reads hex, the named colors below and oklch(),
+  // and not color-mix(), as an older browser (tests/test_browser_viz_ink.py
   // has real ones).
-  createElement: tag => tag === 'span' ? {style: {}, remove() {}} : ({getContext: () => {
+  createElement() {
     const NAMED = {black: '#000000', white: '#ffffff', gray: '#808080'};
-    let style = '#000000', pixel = [0, 0, 0, 0];
-    return {get fillStyle() { return style; },
-            set fillStyle(v) { v = String(v).trim().toLowerCase();
-                               if (/^#[0-9a-f]{6}$/.test(v)) style = v; else if (NAMED[v]) style = NAMED[v]; },
-            clearRect() { pixel = [0, 0, 0, 0]; },
-            fillRect() { pixel = [1, 3, 5].map(i => parseInt(style.slice(i, i + 2), 16)).concat(255); },
-            getImageData: () => ({data: pixel})};
-  }})
+    let color = 'rgba(0, 0, 0, 0)';
+    return {remove() {}, style: {
+      get backgroundColor() { return color; },
+      set backgroundColor(v) {
+        v = String(v).trim().toLowerCase(); v = NAMED[v] || v;
+        if (/^#[0-9a-f]{6}$/.test(v)) color = 'rgb(' + [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)).join(', ') + ')';
+        else if (/^oklch\(/.test(v)) color = v;
+      }}};
+  }
 };
 global.MutationObserver = class { constructor(cb) { changed = cb; } observe() {} };
 global.matchMedia = () => ({matches: dark, addEventListener(name, cb) {systemChanged = cb;}});
@@ -131,7 +133,7 @@ console.log(JSON.stringify({mark: c.mark.color, axis: [c.axis.domainColor, c.axi
 
     def test_a_theme_without_the_tokens_keeps_the_engine_s_inks(self):
         data = self.probe(r'''
-TOKENS = {'--text': 'oklch(0.3 0.02 60)'};   // a syntax this canvas cannot read
+TOKENS = {'--text': 'oklch(0.3 0.02 60)'};   // read, but not converted without color-mix()
 ready(); await tick(); pending[0].resolve(); await tick();
 const light = calls[0];
 theme('dark'); await tick();

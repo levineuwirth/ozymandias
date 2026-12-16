@@ -75,25 +75,41 @@
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
-  /* A token's color as sRGB channels and alpha, whatever syntax
-     the theme wrote it in (oklch(), color-mix(), …): Vega's own color
-     handling reads only a few. A pixel of it is painted and read back,
-     in sRGB; a color the canvas cannot read leaves the fallback. */
-  var canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  var ink = canvas.getContext('2d', { willReadFrequently: true });
-  function hex2(v) { return (v < 16 ? '0' : '') + v.toString(16); }
+  /* A computed color as sRGB bytes and alpha, from the two forms that give
+     sRGB numbers: rgb() and color(srgb ...). Null for any other. Colors
+     outside sRGB are cut to it; a missing channel (none) is 0. */
+  function bytes(computed) {
+    var m = /^(rgba?|color)\((srgb )?([^)]*)\)$/.exec(computed);
+    if (!m || (m[1] === 'color') !== !!m[2]) return null;
+    var v = m[3].split(/[\s,\/]+/).filter(Boolean).map(function (n) { return parseFloat(n) || 0; });
+    if (v.length < 3) return null;
+    return [0, 1, 2].map(function (i) { return m[2] ? v[i] * 255 : v[i]; })
+      .concat(v.length > 3 ? v[3] * 255 : 255)
+      .map(function (n) { return Math.round(Math.min(255, Math.max(0, n))); });
+  }
+
+  /* A token's color as sRGB bytes and alpha, whatever syntax the theme
+     wrote it in (oklch(), color-mix(), …): Vega's own color handling reads
+     only a few. The probe, an element of the page, resolves currentColor,
+     light-dark() and the rest in the root's context, and a mix of the
+     color with itself in sRGB has the browser convert it. Not by painting
+     a canvas and reading the pixel: a browser that resists fingerprinting
+     (LibreWolf, Tor Browser) answers with false ones. A color the browser
+     cannot read, or cannot convert, leaves the fallback. */
   function color(css, token, fallback, probe) {
-    // Resolve currentColor, light-dark(), and mixes in the root's actual
-    // context before asking the detached canvas to convert color spaces.
+    function computed() { return getComputedStyle(probe).getPropertyValue('background-color'); }
     probe.style.backgroundColor = fallback;
     probe.style.backgroundColor = css.getPropertyValue(token).trim() || fallback;
-    ink.clearRect(0, 0, 1, 1);
-    ink.fillStyle = fallback;
-    ink.fillStyle = getComputedStyle(probe).getPropertyValue('background-color');
-    ink.fillRect(0, 0, 1, 1);
-    return Array.from(ink.getImageData(0, 0, 1, 1).data);
+    var own = computed(), px = bytes(own);
+    if (px) return px;
+    probe.style.backgroundColor = 'color-mix(in srgb, ' + own + ', ' + own + ')';
+    px = bytes(computed());
+    if (px) return px;
+    probe.style.backgroundColor = fallback;
+    return bytes(computed());
   }
+
+  function hex2(v) { return (v < 16 ? '0' : '') + v.toString(16); }
 
   function colorString(px) {
     return px[3] === 255 ? '#' + hex2(px[0]) + hex2(px[1]) + hex2(px[2])
