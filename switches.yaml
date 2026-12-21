@@ -371,7 +371,7 @@ maps:
     (tools/download-leaflet.sh), and static/js/place-map.js, which draws
     every element with data-place-map on a page whose context has
     place-map (front matter `place-map: true`) from the JSON pins the
-    attribute names (window.ozyPlaceMap). Tiles come from Carto. Without it
+    attribute names (window.ozyPlaceMap). Tiles come from OpenStreetMap. Without it
     a page's place-map loads nothing and its map element stays empty.
 
 photography:

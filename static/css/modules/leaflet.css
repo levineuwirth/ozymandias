@@ -108,6 +108,12 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* OpenStreetMap's tiles are colored for use as a map of roads; in gray, and
+   paler, they leave the pins to be read. */
+.leaflet-tile-pane {
+    filter: grayscale(1) contrast(0.8) brightness(1.1);
+}
+
 /* Clusters keep the plugin's light green, yellow and orange bubbles in
    either theme, and their count inherited the page's text colour: in the
    dark theme, pale text on pale yellow (contrast 1.03). Dark text reads on

@@ -579,8 +579,13 @@ lacks, for a site that doesn't push the engine itself.
        role="region" aria-label="Map of the places"></div>
   ```
 
-  Tiles come from Carto, so a site's CSP allows
-  `https://*.basemaps.cartocdn.com` in `img-src`. The photography map is
+  `data-place-map-only="URL"` draws only the pins with that `url`, and
+  `data-place-map-zoom` sets the zoom of a lone place, for a place's map on
+  its own page.
+
+  Tiles come from OpenStreetMap, so a site's CSP allows
+  `https://tile.openstreetmap.org` in `img-src`, and its Referrer-Policy
+  sends at least the origin, which their usage policy asks for. The photography map is
   drawn by the same script (`window.ozyPlaceMap.draw`), so `photography`
   needs `maps`.
 - **PDF thumbnails:** `make pdf-thumbs`, with `pdftoppm`.

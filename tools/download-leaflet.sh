@@ -7,13 +7,13 @@
 # Scope of this vendoring: the *library* — JS, CSS, and marker sprites —
 # is served from this origin, so no third party sees a request for it and
 # no CDN outage can break the page's scripting. The *map itself* is not
-# offline. Tiles still come from Carto:
+# offline. Tiles still come from OpenStreetMap:
 #
 #   static/js/place-map.js:
-#     https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png
+#     https://tile.openstreetmap.org/{z}/{x}/{y}.png
 #
 # so a visitor loading a page with a map makes third-party requests to
-# basemaps.cartocdn.com for every tile, and the map renders empty if that
+# tile.openstreetmap.org for every tile, and the map renders empty if that
 # host is unreachable or blocked. Vendoring the library removes one
 # dependency, not the dependency. Serving tiles from this origin would
 # mean self-hosting a tile set — deliberately out of scope.

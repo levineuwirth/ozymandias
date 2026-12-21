@@ -4,7 +4,7 @@ Firefox.
 photography-modes.js switches the /photography/ grid between grid,
 masonry and chronological views, remembered across visits, and in
 masonry sizes each card to its photograph. photography-map.js draws one
-marker per place from /photography/map.json on CartoDB tiles. lightbox.js
+marker per place from /photography/map.json on OpenStreetMap tiles. lightbox.js
 opens a photograph full size, in "darkroom" on photography pages. The
 pages are the built ones; the map's data and tiles are faked, so its
 markers are known and no tile is fetched (the CSP sweep meets the live
@@ -58,7 +58,7 @@ PINS = [
     {"lat": "64.1", "lon": -21.9, "title": "Nowhere", "location": "Reykjavik, Iceland"},
 ]
 
-ROUTES = {"map": r"/photography/map\.json$", "tiles": r"^https://[a-d]\.basemaps\.cartocdn\.com/",
+ROUTES = {"map": r"/photography/map\.json$", "tiles": r"^https://tile\.openstreetmap\.org/",
           "leaflet": r"/leaflet/leaflet(?:\.markercluster)?\.js$"}
 # Same-origin paths a test may answer itself, by route name.
 LOCAL = {"map": r"photography/map\.json$", "leaflet": r"leaflet/leaflet(?:\.markercluster)?\.js$"}
@@ -235,7 +235,7 @@ class Photography(unittest.TestCase):
         """The map's zoom, from the tiles it shows."""
         return page.evaluate("""() => Math.max(...[...document.querySelectorAll('.leaflet-tile-container')]
             .filter(c => c.querySelector('.leaflet-tile-loaded') && getComputedStyle(c).visibility !== 'hidden')
-            .map(c => +c.querySelector('img').src.match(/cartocdn\\.com\\/light_all\\/(\\d+)\\//)[1]))""")
+            .map(c => +c.querySelector('img').src.match(/openstreetmap\\.org\\/(\\d+)\\//)[1]))""")
 
     def steady_zoom(self, page) -> int:
         """The zoom once it has held for 600 ms: the map opens with an

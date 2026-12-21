@@ -13,7 +13,9 @@
  * JSON array of pins, each {lat, lon, title, url, location, meta}: lat and
  * lon numbers, the rest strings, all but lat and lon optional. A pin with no
  * number for lat or lon is left off. `data-place-map-empty` is the sentence
- * shown when there are no pins.
+ * shown when there are no pins. `data-place-map-only`, a pin's url, draws the
+ * pins that have it and no others, unlinked: a place's map on its own page.
+ * `data-place-map-zoom` is the zoom a lone place is shown at (9).
  *
  * window.ozyPlaceMap.draw(container, options) draws one map by hand (the
  * photography map is drawn so, with its own labels, tooltips and targets):
@@ -23,22 +25,24 @@
  *             the tooltip's wrapper PREFIX-tooltip-wrap;
  *   noun      what a pin is, plural, for a place's title (places);
  *   empty     the sentence (HTML) shown with no pins;
+ *   only      the url of the pins to draw, unlinked (all, if none);
+ *   zoom      a lone place's zoom (9);
  *   label, tooltip, target
  *             given a place {lat, lon, pins, label}: its name, its
  *             tooltip's HTML (or null for none), and the URL a click goes
  *             to (or null for none);
  *   hooks     a site's own, {marker, tooltip, target, ready}, over these.
  *
- * Tile source: CartoDB Positron, free for all volumes; its required
- * attribution is wired in below. Subdomains a-d are load-balanced.
+ * Tile source: OpenStreetMap's own tiles, which need no key. Their usage
+ * policy asks for the attribution wired in below and for a Referer, so a
+ * site's Referrer-Policy must send at least its origin. They are drawn in
+ * gray by modules/leaflet.css.
  */
 (function () {
     'use strict';
 
-    var TILE_URL      = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-    var TILE_ATTRIB   = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> '
-                      + 'contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
-    var TILE_SUBDOMS  = 'abcd';
+    var TILE_URL      = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    var TILE_ATTRIB   = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
     var FALLBACK_VIEW = [20, 0];   // [lat, lon] when there are zero pins
     var FALLBACK_ZOOM = 2;
 
@@ -135,6 +139,9 @@
                 return r.json();
             })
             .then(function (pins) {
+                if (o.only && Array.isArray(pins)) {
+                    pins = pins.filter(function (p) { return p.url === o.only; });
+                }
                 if (!Array.isArray(pins) || pins.length === 0) {
                     renderState(container, prefix, 'empty', empty);
                     return;
@@ -148,7 +155,6 @@
 
                 L.tileLayer(TILE_URL, {
                     attribution: TILE_ATTRIB,
-                    subdomains:  TILE_SUBDOMS,
                     maxZoom:     19
                 }).addTo(map);
 
@@ -216,7 +222,7 @@
                     }
 
                     // target(place): a URL, or null for none.
-                    var to = hooks.target ? hooks.target(g) : target(g);
+                    var to = hooks.target ? hooks.target(g) : o.only ? null : target(g);
                     if (to) {
                         marker.on('click', function () { window.location.href = to; });
                     }
@@ -231,7 +237,7 @@
                 // moderate zoom rather than the whole world around it.
                 if (placed === 1) {
                     var only = groups[Object.keys(groups)[0]];
-                    map.setView([only.lat, only.lon], 9);
+                    map.setView([only.lat, only.lon], o.zoom || 9);
                 } else {
                     var bounds = layer.getBounds();
                     if (bounds.isValid()) {
@@ -265,6 +271,8 @@
             var empty = el.getAttribute('data-place-map-empty');
             draw(el, {
                 src:   el.getAttribute('data-place-map'),
+                only:  el.getAttribute('data-place-map-only'),
+                zoom:  Number(el.getAttribute('data-place-map-zoom')) || null,
                 empty: empty ? escapeHtml(empty) : null
             });
         });
