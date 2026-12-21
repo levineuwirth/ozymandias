@@ -4,8 +4,8 @@ The engine's rules are in @layer engine and a site's in @layer site, which
 wins whatever the order (head.html). A sheet left unlayered would beat both,
 whatever its specificity: the season stylesheets did, in B1's first pass.
 Here: each of the engine's stylesheets, and the fixture site's, is one
-layer block (after its comments), or an @import into the engine's layer,
-or no rule at all (a skin hook's default). A site checks its own with
+layer block (after its comments), @imports into the engine's layer, those
+then the block, or no rule at all (a skin hook's default). A site checks its own with
 check(root, "site")."""
 
 import re
@@ -19,14 +19,12 @@ COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 def layered(text: str, layer: str) -> bool:
     """Whether the sheet's rules are all in `layer`: an optional
-    `@layer a, b;` statement, then one `@layer <layer> { … }` block ending the
-    file, or only imports into that layer, or nothing."""
+    `@layer a, b;` statement, then any imports into that layer, then at most
+    one `@layer <layer> { … }` block, ending the file."""
     rest = COMMENT.sub("", text).strip()
     rest = re.sub(r"^@layer\s+[\w\s,-]+;\s*", "", rest)
+    rest = re.sub(rf'^(?:@import\s+url\("?[^")]+"?\)\s+layer\({layer}\);\s*)+', "", rest)
     if not rest:
-        return True
-    if all(re.fullmatch(rf'@import\s+url\("?[^")]+"?\)\s+layer\({layer}\);', line.strip())
-           for line in rest.splitlines() if line.strip()):
         return True
     opening = re.match(rf"@layer\s+{layer}\s*\{{", rest)
     if not opening:
@@ -65,6 +63,9 @@ class Layers(unittest.TestCase):
                 ("@layer site {\na { color: red; }\n}\n", "site", True),
                 ("@layer engine, site;\n@layer engine {\n:root { --x: 1; }\n}\n", "engine", True),
                 ('@import url("/k/k.css") layer(engine);\n', "engine", True),
+                ('@import url("/k/k.css") layer(engine);\n@layer engine {\na {}\n}\n', "engine", True),
+                ('@import url("/k/k.css");\n@layer engine {\na {}\n}\n', "engine", False),
+                ('@import url("/k/k.css") layer(engine);\na { color: red; }\n', "engine", False),
                 ("a { color: red; }\n", "site", False),
                 ("@layer site {\na { color: red; }\n}\nb { color: blue; }\n", "site", False),
                 ("@layer engine {\na { content: \"}\"; }\n}\n", "engine", True),
