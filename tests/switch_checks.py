@@ -711,10 +711,32 @@ def new_off(site: Path) -> None:
         "the aftermatter's mark is not drawn"
 
 
+# The maps switch's: the page with a place map, and what it loads.
+PLACES = "places.html"
+MAP_ASSETS = ("leaflet/leaflet.js", "leaflet/leaflet.markercluster.js", "js/place-map.js",
+              "css/modules/leaflet.css")
+
+
+def maps_on(site: Path) -> None:
+    page = text(site, PLACES)
+    for path in MAP_ASSETS:
+        assert loads(site, page, path), f"the page with a place map does not load {path}"
+    assert 'data-place-map="/places.json"' in page, "the page has lost its map's element"
+    assert (site / "_site/places.json").is_file(), "the map's pins were not published"
+    for p in loading(site, "js/place-map.js"):
+        assert p in (PLACES, "photography/map/index.html"), f"{p} loads place-map.js without a map"
+
+
+def maps_off(site: Path) -> None:
+    assert not loading(site, *MAP_ASSETS), f"the maps switch's assets load on {loading(site, *MAP_ASSETS)}"
+    assert 'data-place-map="/places.json"' in text(site, PLACES), \
+        "the page's map element is gone: without the switch it stays, empty"
+
+
 # Each registered switch: (its on check, its off check).
 SERIES, FRAME, LONE = "fixture-series", "fixture-series/one", "lone-frame"
 PHOTO_ASSETS = ("js/photography-modes.js", "js/photography-slideshow.js", "js/photography-map.js",
-                "css/photography.css", "leaflet/leaflet.js")
+                "css/photography.css")
 
 
 def photography_on(site: Path) -> None:
@@ -729,7 +751,9 @@ def photography_on(site: Path) -> None:
         assert (site / "_site/photography" / rel).is_file(), f"/photography/{rel} was not published"
     pins = json.loads(text(site, "photography/map.json"))
     assert len(pins) == 4, f"map.json has {len(pins)} pins, not the three frames in the series and the flat one"
-    assert loading(site, "leaflet/leaflet.js") == ["photography/map/index.html"], "the map page does not load Leaflet"
+    assert "photography/map/index.html" in loading(site, "leaflet/leaflet.js"), "the map page does not load Leaflet"
+    assert loads(site, text(site, "photography/map/index.html"), "js/place-map.js"), \
+        "the map page does not load place-map.js, which draws it"
     assert f"/photography/{LONE}" in text(site, "sitemap.xml"), "the sitemap does not list the flat frame"
     if (site / "_site" / TAGGED / "index.html").is_file():
         assert LONE in text(site, f"{TAGGED}/index.html"), "the frame is not on its tag's page"
@@ -777,6 +801,7 @@ CHECKS = {
     "epistemic": (epistemic_on, epistemic_off),
     "footer-build-time": (footer_build_time_on, footer_build_time_off),
     "library": (library_on, library_off),
+    "maps": (maps_on, maps_off),
     "marks": (marks_on, marks_off),
     "math": (math_on, math_off),
     "music": (music_on, music_off),

@@ -1179,13 +1179,7 @@ body.slideshow-open {
 }
 
 
-/* Clusters keep the plugin's light green, yellow and orange bubbles in
-   either theme, and their count inherited the page's text colour: in the
-   dark theme, pale text on pale yellow (contrast 1.03). Dark text reads on
-   all three. */
-.marker-cluster div {
-    color: #1a1a1a;
-}
+/* The cluster bubbles' text color is the maps switch's (modules/leaflet.css). */
 
 
 /* Thumbnail strip inside a place tooltip — a glance at what is there,

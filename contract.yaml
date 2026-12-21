@@ -331,7 +331,8 @@ contexts:
     photos: [*card, *card]
   # The flags the section's generated pages carry: every one (photography),
   # the landing's and a year's (list-page), the contact sheet's and the
-  # map's (portal), and the map's own (photography-map).
+  # map's (portal), and the map's own (photography-map, and place-map,
+  # which loads the maps switch's Leaflet and place-map.js).
   photography:
     photography: true
   list-page:
@@ -340,6 +341,7 @@ contexts:
     portal: true
   photo-map:
     photography-map: true
+    place-map: true
   # A page's own prose, rendered: a photograph's notes, a series' or the
   # section's introduction. (A photograph in a list has none to give.)
   prose:

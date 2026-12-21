@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # download-leaflet.sh — Vendor Leaflet + leaflet.markercluster into static/leaflet/.
 #
-# The /photography/map/ page (build/Photography.hs photographyMapRules)
-# loads Leaflet from /leaflet/ to render a map of geo-tagged photos.
+# A page with a place map (the maps switch: static/js/place-map.js; the
+# /photography/map/ page is one) loads Leaflet from /leaflet/ to draw it.
 #
 # Scope of this vendoring: the *library* — JS, CSS, and marker sprites —
 # is served from this origin, so no third party sees a request for it and
 # no CDN outage can break the page's scripting. The *map itself* is not
 # offline. Tiles still come from Carto:
 #
-#   static/js/photography-map.js:
+#   static/js/place-map.js:
 #     https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png
 #
-# so a visitor loading /photography/map/ makes third-party requests to
+# so a visitor loading a page with a map makes third-party requests to
 # basemaps.cartocdn.com for every tile, and the map renders empty if that
 # host is unreachable or blocked. Vendoring the library removes one
 # dependency, not the dependency. Serving tiles from this origin would

@@ -4,3 +4,119 @@
 @import url("/leaflet/leaflet.css") layer(engine);
 @import url("/leaflet/MarkerCluster.css") layer(engine);
 @import url("/leaflet/MarkerCluster.Default.css") layer(engine);
+
+
+@layer engine {
+/* ---------------------------------------------------------------------------
+ * Place maps (static/js/place-map.js)
+ *
+ * The map a page asks for with data-place-map: its shell, its states, its
+ * pins and their tooltips. Leaflet's own stylesheet handles tiles and
+ * controls. The photography map is drawn by the same script under its own
+ * class names (photography.css), so these rules do not reach it, but the
+ * cluster bubbles' are shared.
+ * --------------------------------------------------------------------------- */
+
+.place-map {
+    height: 60vh;
+    min-height: 24rem;
+    margin: 1.5rem 0 1rem;
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+}
+
+.place-map--empty,
+.place-map--error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+}
+
+.place-map-empty,
+.place-map-error {
+    max-width: 32rem;
+    margin: 0 auto;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* A div icon rather than Leaflet's default bitmap: it carries the count of
+   pins at a place and sizes itself to it, in the page's palette. */
+.place-map-pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+}
+
+.place-map-pin span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--text);
+    color: var(--bg);
+    font-family: var(--font-sans);
+    font-size: var(--step--3);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.65);
+    transition: transform var(--transition-fast);
+}
+
+.place-map-pin:hover span {
+    transform: scale(1.12);
+}
+
+/* The wrapper class tightens Leaflet's tooltip without reaching its other
+   popups; Leaflet draws the arrow with ::before. */
+.leaflet-tooltip.place-map-tooltip-wrap {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    font-family: inherit;
+}
+
+.leaflet-tooltip.place-map-tooltip-wrap::before {
+    border-top-color: var(--border);
+}
+
+.place-map-tooltip {
+    max-width: 16rem;
+    padding: 0.4rem 0.6rem;
+    white-space: normal;
+}
+
+.place-map-tooltip-title {
+    font-weight: var(--weight-medium);
+    line-height: 1.2;
+}
+
+.place-map-tooltip-meta {
+    margin-top: 0.15rem;
+    font-family: var(--font-sans);
+    font-size: var(--step--3);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Clusters keep the plugin's light green, yellow and orange bubbles in
+   either theme, and their count inherited the page's text colour: in the
+   dark theme, pale text on pale yellow (contrast 1.03). Dark text reads on
+   all three. */
+.marker-cluster div {
+    color: #1a1a1a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .place-map-pin span { transition: none; }
+}
+}

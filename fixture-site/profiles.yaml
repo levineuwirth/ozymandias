@@ -32,6 +32,7 @@ full:
     epistemic: true
     footer-build-time: true
     library: true
+    maps: true
     marks: true
     math: true
     music: true
@@ -71,6 +72,7 @@ minimal:
     epistemic: false
     footer-build-time: false
     library: false
+    maps: true
     marks: false
     math: false
     music: false

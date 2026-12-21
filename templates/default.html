@@ -36,8 +36,9 @@ $if(photography)$<script src="$assets$/js/photography-modes.js" defer></script>$
 $if(tag-map)$<script src="$assets$/js/tag-map.js" defer></script>$endif$
 $if(shelf-facets)$<script src="$assets$/js/portal-shelf.js" defer></script>$endif$
 $if(photography)$<script src="$assets$/js/photography-slideshow.js" defer></script>$endif$
-$if(photography-map)$<script src="/leaflet/leaflet.js" defer></script>$endif$
-$if(photography-map)$<script src="/leaflet/leaflet.markercluster.js" defer></script>$endif$
+$if(place-map)$$if(switch-maps)$<script src="/leaflet/leaflet.js" defer></script>
+<script src="/leaflet/leaflet.markercluster.js" defer></script>
+<script src="$assets$/js/place-map.js" defer></script>$endif$$endif$
 $if(photography-map)$<script src="$assets$/js/photography-map.js" defer></script>$endif$
 $for(site-scripts)$<script src="$assets$$script-src$" defer></script>$endfor$$for(page-scripts)$<script src="/$script-src$" defer></script>$endfor$
 $if(math)$<script defer src="$assets$/js/math.js"></script>$endif$

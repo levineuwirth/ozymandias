@@ -216,7 +216,7 @@ build-locked: engine-committed
 	@$(call tool,convert-images.sh)
 	@$(MAKE) -s pdf-thumbs
 	@$(call with_switch,pdf-viewer,$(call tool,download-pdfjs.sh))
-	@$(call with_switch,photography,$(call tool,download-leaflet.sh))
+	@$(call with_switch,maps,$(call tool,download-leaflet.sh))
 # The browser libraries once loaded from jsDelivr, served from this
 # origin like the two above (engine/static/transformers/, vega/).
 	@$(call with_switch,semantic-search,$(call tool,download-libraries.sh) transformers >/dev/null)
@@ -392,11 +392,12 @@ download-pdfjs:
 	@$(call with_switch,pdf-viewer,$(call tool,download-pdfjs.sh))
 
 # Vendor Leaflet + leaflet.markercluster into engine/static/leaflet/.
-# Used only by /photography/map/. Runs automatically as part of `build`
+# Used only by the maps switch's maps (the photography map among them).
+# Runs automatically as part of `build`
 # (skips when already present). Files are gitignored; sha256-verified
 # against engine/tools/leaflet-checksums.sha256.
 download-leaflet:
-	@$(call with_switch,photography,$(call tool,download-leaflet.sh))
+	@$(call with_switch,maps,$(call tool,download-leaflet.sh))
 
 # Vendor transformers.js with its ONNX runtime (semantic search) and Vega
 # (interactive figures) into engine/static/transformers/ and vega/. Runs as

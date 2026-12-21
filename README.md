@@ -565,6 +565,24 @@ lacks, for a site that doesn't push the engine itself.
   `/images/color.webp`). A site file of the engine file's exact name is
   an override, not a second image: the site's is served, and it is shown
   with the site's own companion or alone, never with the engine's.
+- **Maps:** with the `maps` switch, a page whose front matter has
+  `place-map: true` loads Leaflet (vendored by the build) and
+  `static/js/place-map.js`, which draws every element with a
+  `data-place-map` attribute from the JSON that attribute names: an array
+  of pins, each `{lat, lon, title, url, location, meta}`, all but `lat` and
+  `lon` optional. Pins at one position are one place; a click on a single
+  pin goes to its `url`, and the tooltip shows its `meta` and `location`.
+  `data-place-map-empty` is the sentence shown with no pins. In Markdown:
+
+  ```html
+  <div class="place-map" data-place-map="/places.json"
+       role="region" aria-label="Map of the places"></div>
+  ```
+
+  Tiles come from Carto, so a site's CSP allows
+  `https://*.basemaps.cartocdn.com` in `img-src`. The photography map is
+  drawn by the same script (`window.ozyPlaceMap.draw`), so `photography`
+  needs `maps`.
 - **PDF thumbnails:** `make pdf-thumbs`, with `pdftoppm`.
 - **Scholarly papers:** an essay with `scholarly: true` carries Google
   Scholar's `citation_*` tags in its head (`build/Scholar.hs`): its title,
