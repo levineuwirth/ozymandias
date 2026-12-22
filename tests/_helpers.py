@@ -209,7 +209,7 @@ def write_photo_site_config(root: Path, **overrides) -> dict:
     on, and the section it owns listed."""
     base = write_site_config(root)
     return write_site_config(root, sections=base["sections"] + [PHOTOGRAPHY_SECTION],
-                             switches={"photography": True}, **overrides)
+                             switches={"photography": True, "maps": True}, **overrides)
 
 
 def write_site_config(root: Path, **overrides) -> dict:

@@ -71,7 +71,7 @@ class RouteCheckTests(unittest.TestCase):
             with self.subTest(on=on), tempfile.TemporaryDirectory() as directory:
                 config = write_site_config(Path(directory))
                 if on:
-                    write_site_config(Path(directory), switches={"music": True, "photography": True},
+                    write_site_config(Path(directory), switches={"music": True, "photography": True, "maps": True},
                                       sections=config["sections"] + [music, PHOTOGRAPHY_SECTION])
                 done = subprocess.run([str(site_binary()), "expand-tags"], cwd=directory,
                                       input="photography//denmark/harbor\nmusic\nnotes/a/\n",

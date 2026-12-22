@@ -251,7 +251,7 @@ class ConfigTests(unittest.TestCase):
                 (True, {}, "sections must include the engine's routed sections: photography"),
                 (True, {"sections": sections + [photos], "feeds": [fed]}, None)):
             with self.subTest(photography=switch, changes=sorted(changes)):
-                self.config = dict(self.config, sections=sections, feeds=[], switches={"photography": switch}) | changes
+                self.config = dict(self.config, sections=sections, feeds=[], switches={"photography": switch, "maps": switch}) | changes
                 self.write_config()
                 done = self.run_site("config")
                 if refusal is None:
@@ -794,7 +794,7 @@ class ConfigTests(unittest.TestCase):
             {"path": "photos.xml", "title": "Photos", "description": "Pictures",
              "sections": ["photography"], "limit": 5},
         ]
-        self.config["switches"] = {"photography": True}
+        self.config["switches"] = {"photography": True, "maps": True}
         self.config["sections"] = self.config["sections"] + [
             {"dir": "photography", "kind": "Photo", "dingbat": None}]
         self.write_config()

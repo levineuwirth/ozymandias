@@ -86,7 +86,7 @@ STANDALONE = [{"source": f"content/works/{name}.md", "route": f"works/{name}.htm
                "context": "essay", "scores": True, "dingbat": None, "flags": []} for name in ("first", "second")] \
     + [{"source": "content/about.md", "route": "about.html", "template": "page.html", "context": "page",
         "scores": False, "dingbat": None, "flags": []}]
-SWITCHES = {"music": True, "photography": True, "marks": True, "viz": True, "tag-pages": True, "authors": True,
+SWITCHES = {"music": True, "photography": True, "maps": True, "marks": True, "viz": True, "tag-pages": True, "authors": True,
             "popups": True, "code": True, "source-refs": True,
             "new": True, "stats-page": True, "build-page": True, "bibliography": True, "bibliography-index": True,
             "archive": True, "library": True, "commonplace": True}
