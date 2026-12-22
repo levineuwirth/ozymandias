@@ -24,6 +24,7 @@ module Contexts
     , plainText
     , pageStylesheetsField
     , feedTitleField
+    , pageKind
     , tagLinksField
     , tagLinksFieldExcludingScope
     , tagLinksFieldExcludingTopSegment
@@ -142,13 +143,23 @@ affiliationField = listFieldWith "affiliation-links" ctx $ \item -> do
 -- Content kind field
 -- ---------------------------------------------------------------------------
 
--- | @$item-kind$@: human-readable content type derived from the item's route.
+-- | A page's own name for its kind, @new-kind:@ in its front matter, which
+-- also lists a page outside the sections on the New page. 'Nothing' when it
+-- has none, or a blank one.
+pageKind :: Metadata -> Maybe String
+pageKind meta = case trim <$> lookupString "new-kind" meta of
+    Just kind | not (null kind) -> Just kind
+    _                           -> Nothing
+
+-- | @$item-kind$@: human-readable content type: the page's own ('pageKind'),
+-- or else its section's, from the item's route.
 -- Used on the New page to label each entry (Essay, Post, Poem, etc.).
 contentKindField :: Context String
 contentKindField = field "item-kind" $ \item -> do
     cfg <- loadConfig
     r <- getRoute (itemIdentifier item)
-    return $ escapeHtml $ maybe "Page" sectionKind (sectionOfRoute cfg =<< r)
+    own <- pageKind <$> getMetadata (itemIdentifier item)
+    return $ escapeHtml $ fromMaybe (maybe "Page" sectionKind (sectionOfRoute cfg =<< r)) own
 
 -- ---------------------------------------------------------------------------
 -- Site-wide context

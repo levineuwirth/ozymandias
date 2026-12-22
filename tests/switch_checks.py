@@ -692,7 +692,12 @@ def random_off(site: Path) -> None:
 
 
 def new_on(site: Path) -> None:
-    assert "/essays/long/" in text(site, "new.html"), "/new.html does not list the essay"
+    new = text(site, "new.html")
+    assert "/essays/long/" in new, "/new.html does not list the essay"
+    assert re.search(r'<span class="item-card-kind">Guide</span>\s*<div class="item-card-main">\s*<div class="item-card-header">'
+                     r'\s*<a class="item-card-title" href="[./]*/places\.html">Places</a>', new), \
+        "/new.html does not list the page that names its kind"
+    assert "short-page.html" not in new, "/new.html lists a page that names no kind"
     assert "/new.html" in text(site, "sitemap.xml"), "the sitemap does not list /new.html"
     assert re.search(r'<a href="[./]*new\.html" class="content-divider-logo">', text(site, "essays/long/index.html")), \
         "the essay's mark does not link /new.html"

@@ -1,5 +1,8 @@
 ---
 title: Places
+date: 2026-02-03
+new-kind: Guide
+abstract: A page outside the sections, on the New page by its own word.
 place-map: true
 ---
 

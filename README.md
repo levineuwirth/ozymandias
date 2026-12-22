@@ -138,6 +138,11 @@ the freshness check hashes it.
   and `limit` (`null` for all entries). Only advertised feeds appear in the
   head; photography has its own image-bearing feed context. An empty feed is
   valid, its `<updated>` the build time.
+- **The New page:** lists every section but photography. A page outside the
+  sections (`content/<page>.md`, or one in a page collection) is listed
+  too when its front matter names its kind, the label its card carries:
+  `new-kind: Investigation`. The card's date is its `date:`, or the oldest
+  of its `history:`, and its text its `abstract:`.
 - **Sections:** the sections the site has, each one of the engine's by its
   content directory (`dir`), with the label its pages carry on the New
   page (`kind`) and an ornament (`dingbat`: one the site's stylesheets

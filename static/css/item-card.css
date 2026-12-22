@@ -188,7 +188,7 @@
     color: var(--text-faint);
     flex-shrink: 0;
     margin-top: 0.35em;
-    min-width: 5.5rem;
+    min-width: 6.75rem; /* "Investigation", the longest kind in use */
     text-align: left;
     line-height: 1.6;
 }

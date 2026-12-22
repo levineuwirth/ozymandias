@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Site (rules, siteConfiguration, siteConfigurationFor, refusedPath) where
 
-import Control.Monad (forM, forM_, unless, void, when)
+import Control.Monad (filterM, forM, forM_, unless, void, when)
 import Control.Monad.Except (catchError)
 import Data.Char     (isSpace, toUpper)
 import Data.List     (groupBy, isInfixOf, isPrefixOf, isSuffixOf, nub, nubBy, sort, sortBy)
@@ -40,7 +40,7 @@ import Commonplace  (commonplaceCtx)
 import EngineFiles  (engineTwins, readThemes, siteRelative, staticImageDimensions, staticRules, templateRules)
 import Now          (nowCtx, nowLastUpdated)
 import Vita         (vitaCtx, projectsCtx, languagesField)
-import Contexts   (feedTitleField, historyDates, siteCtx, essayCtx, postCtx, pageCtx, poetryCtx, fictionCtx, compositionCtx,
+import Contexts   (feedTitleField, historyDates, pageKind, siteCtx, essayCtx, postCtx, pageCtx, poetryCtx, fictionCtx, compositionCtx,
                    contentKindField, declaresScore, recentFirstByDisplay, revisionDateFields,
                    tagLinksFieldExcludingTopSegment,
                    canonicalUrlPath, feedBodyField, feedMetaFields, identifierDisplayUTC)
@@ -993,7 +993,14 @@ rules = do
     -- ---------------------------------------------------------------------------
     -- New page — all content sorted by creation date, newest first
     -- ---------------------------------------------------------------------------
-    when (switchOn cfg "new") $ create ["new.html"] $ do
+    -- A page outside the sections is listed when its front matter names its
+    -- kind (new-kind: Investigation). Which pages do is read here, in
+    -- 'Rules', so the page depends on all of them: a key added to one that
+    -- was not listed must bring it in.
+    listedPages <- filterM (fmap (isJust . pageKind) . getMetadata)
+                       =<< getMatches (P.standalonePagesPattern cfg .&&. hasNoVersion)
+    pageKinds   <- makePatternDependency (P.standalonePagesPattern cfg .&&. hasNoVersion)
+    when (switchOn cfg "new") $ rulesExtraDependencies [pageKinds] $ create ["new.html"] $ do
         route idRoute
         compile $ do
             let allContent = (   allEssays
@@ -1001,6 +1008,7 @@ rules = do
                              .||. P.fictionPattern
                              .||. P.poetryPattern
                              .||. P.musicPattern
+                             .||. fromList listedPages
                              ) .&&. hasNoVersion
             items <- recentFirstByDisplay =<< loadAll allContent
             let itemCtx = contentKindField
