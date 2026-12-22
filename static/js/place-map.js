@@ -233,15 +233,17 @@
 
                 map.addLayer(layer);
 
-                // Frame the pins with a little padding; a lone place gets a
-                // moderate zoom rather than the whole world around it.
+                // Frame the pins, half a cluster's bubble clear of the edge
+                // (in pixels: a share of the bounds cost a phone a whole
+                // zoom level); a lone place gets a moderate zoom rather than
+                // the whole world around it.
                 if (placed === 1) {
                     var only = groups[Object.keys(groups)[0]];
                     map.setView([only.lat, only.lon], o.zoom || 9);
                 } else {
                     var bounds = layer.getBounds();
                     if (bounds.isValid()) {
-                        map.fitBounds(bounds.pad(0.15));
+                        map.fitBounds(bounds, { padding: [20, 20] });
                     }
                 }
 
