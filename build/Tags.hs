@@ -248,19 +248,15 @@ pieceOf cfg ident = do
     t <- identifierDisplayUTCMaybe ident
     return (Piece (maybe "Page" sectionKind sec) (sectionDir <$> sec) t)
 
--- | "one essay", "seven essays", "97 photos", "eight pieces": the count in
---   words up to ten, and the pieces' kind when they share one.
-countPhrase :: [String] -> String
-countPhrase kinds = numberWord n ++ " " ++ plural noun
+-- | "two herein" on the tag's own page, "two therein" where another page
+--   speaks of it: how many pieces it holds, in words up to ten, and not of
+--   what kind, since a piece may name its own ('pageKind').
+countPhrase :: String -> Int -> String
+countPhrase where_ n = numberWord ++ " " ++ where_
   where
-    n    = length kinds
-    noun = case nub kinds of
-        [k] -> map toLower k
-        _   -> "piece"
-    plural w = if n == 1 then w else w ++ "s"
-    numberWord k
-        | k >= 1 && k <= 10 = words "one two three four five six seven eight nine ten" !! (k - 1)
-        | otherwise         = show k
+    numberWord
+        | n >= 1 && n <= 10 = words "one two three four five six seven eight nine ten" !! (n - 1)
+        | otherwise         = show n
 
 -- | When the pieces date from: "November 2026", "May to November 2026",
 --   "2024 to 2026". Nothing for no pieces.
@@ -381,18 +377,16 @@ tagPageContext tags sidecarSet scope items = do
         urlOf t = tagPageUrl cfg t
         allIds  = fromMaybe [] (lookup scope (tagsMap tags))
         idsOf t = fromMaybe [] (lookup t (tagsMap tags))
+        within = [ (c, length (idsOf c)) | c <- childrenOf tags scope ]
     scCtx  <- sidecarContext sidecarSet scope
     pieces <- mapM (pieceOf cfg) allIds
     paths  <- featuredPaths sidecarSet scope
-    within <- mapM (\c -> do ks <- mapM (fmap pieceKind . pieceOf cfg) (idsOf c)
-                             return (c, ks))
-                   (childrenOf tags scope)
     -- The page's pieces by the year of their display date, newest first as
     -- they come, an undated run last ('recentFirstByDisplay').
     dated <- mapM (\i -> (,) i <$> identifierDisplayUTCMaybe (itemIdentifier i)) items
     gallery <- galleryOf sidecarSet scope
     written <- mapM getTags allIds
-    let facts = capitalize (countPhrase (map pieceKind pieces))
+    let facts = capitalize (countPhrase "herein" (length pieces))
                 ++ maybe "" (" \183 " ++) (spanPhrase (mapMaybe pieceWhen pieces))
         related t = t == scope || (t ++ "/") `isPrefixOf` scope || (scope ++ "/") `isPrefixOf` t
         shared = Map.fromListWith (+)
@@ -426,8 +420,8 @@ tagPageContext tags sidecarSet scope items = do
                 <> field "crumb-url"  (maybe (noResult "no page") return . urlOf . itemBody)
         withinCtx = field "within-name"  (return . escapeHtml . name . fst . itemBody)
                  <> field "within-url"   (maybe (noResult "no page") return . urlOf . fst . itemBody)
-                 <> field "within-count" (return . countPhrase . snd . itemBody)
-                 <> field "within-n"     (return . show . length . snd . itemBody)
+                 <> field "within-count" (return . countPhrase "therein" . snd . itemBody)
+                 <> field "within-n"     (return . show . snd . itemBody)
                  <> field "within-gloss" (glossOf sidecarSet . fst . itemBody)
         alongsideCtx =
                field "alongside-parent" (\i -> maybe (noResult "top-level") (return . escapeHtml . name)
@@ -788,7 +782,7 @@ portalShelfContext tags = do
         cover  <- if sidecarIdentifier t `Set.member` sidecarSet
                       then fmap trim . lookupString "cover" <$> getMetadata (sidecarIdentifier t)
                       else return Nothing
-        let facts = countPhrase (map pieceKind pieces)
+        let facts = countPhrase "therein" (length pieces)
                     ++ maybe "" (", " ++) (spanPhrase (mapMaybe pieceWhen pieces))
         return (Spine p (length under) (fromMaybe facts gloss) (cover >>= \c -> if null c then Nothing else Just c))
     mapCtx <- if not (switchOn cfg "tag-map") then return mempty else do
@@ -799,7 +793,7 @@ portalShelfContext tags = do
         captions <- forM mapTags $ \t -> do
             gloss <- (Just <$> glossOf sidecarSet (mtTag t)) <|> return Nothing
             ps    <- mapM (pieceOf cfg) (fromMaybe [] (lookup (mtTag t) (tagsMap tags)))
-            let facts = countPhrase (map pieceKind ps)
+            let facts = countPhrase "therein" (length ps)
                         ++ maybe "" (", " ++) (spanPhrase (mapMaybe pieceWhen ps))
             return (t, fromMaybe facts gloss)
         let mapTagCtx = field "map-tag"         (return . escapeHtml . mtTag . fst . itemBody)

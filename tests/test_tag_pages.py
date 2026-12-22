@@ -121,7 +121,7 @@ class TagPages(unittest.TestCase):
         self.assertIn("An Undated Page", notes)
         self.assertIn("A Dated Essay", notes)
         # Two pieces, of two kinds; the range is the dated one's month.
-        self.assertRegex(notes, r'class="tag-facts">Two pieces · March 2026<')
+        self.assertRegex(notes, r'class="tag-facts">Two herein · March 2026<')
         # The dated piece comes first, under its year; the undated one
         # under "Undated", with no month.
         self.assertLess(notes.index("A Dated Essay"), notes.index("An Undated Page"))
@@ -135,7 +135,7 @@ class TagPages(unittest.TestCase):
         self.assertIn("A Revised Page", solo)
         row = re.search(r"<li>(?:(?!</li>).)*A Revised Page(?:(?!</li>).)*</li>", solo, re.S).group(0)
         self.assertIn('class="tag-contents-date">June<', row)
-        self.assertRegex(solo, r'class="tag-facts">One page · June 2026<')
+        self.assertRegex(solo, r'class="tag-facts">One herein · June 2026<')
 
     def test_an_undated_page_goes_last_in_a_tag_of_several_pages(self):
         self.assertEqual(self.done.returncode, 0, self.done.stderr)
@@ -168,7 +168,7 @@ class TagPages(unittest.TestCase):
         # The tags within, by name and number.
         within = re.search(r'<ul class="tag-within-list".*?</ul>', self.read("test/index.html"), re.S).group(0)
         self.assertRegex(within, r'>Nested</a><span class="tag-within-count"><span aria-hidden="true">1</span>'
-                         r'<span class="visually-hidden">one essay</span></span>')
+                         r'<span class="visually-hidden">one therein</span></span>')
         # The sidecar's featured piece, under its heading, and its gallery.
         featured = re.search(r'<section class="tag-featured".*?</section>', notes, re.S).group(0)
         self.assertIn(">Featured<", featured)

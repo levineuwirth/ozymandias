@@ -115,7 +115,7 @@ class PortalShelf(unittest.TestCase):
         self.assertIn('data-caption="verse"', poetry)
         self.assertIn('data-cover="/images/cover.webp"', poetry)
         notes = self.spine("notes")
-        self.assertIn('data-caption="two essays, March to May 2026"', notes)
+        self.assertIn('data-caption="two therein, March to May 2026"', notes)
         self.assertNotIn("data-cover", notes)
         self.assertIn("portal-spine--research", self.spine("research"))
 
@@ -123,8 +123,8 @@ class PortalShelf(unittest.TestCase):
         listed = re.findall(r'<li data-tag="([^"]+)" data-name="([^"]+)" data-url="[^"]+" data-caption="([^"]*)">',
                             self.home)
         by_tag = {t: (n, c) for t, n, c in listed}
-        self.assertEqual(by_tag["notes/inner"], ("Inner", "one essay, May 2026"))
-        self.assertEqual(by_tag["notes"][1], "two essays, March to May 2026")
+        self.assertEqual(by_tag["notes/inner"], ("Inner", "one therein, May 2026"))
+        self.assertEqual(by_tag["notes"][1], "two therein, March to May 2026")
 
     def test_the_map_stands_open_under_the_shelf(self):
         stage = self.home[self.home.index('class="portal-shelf-stage"'):]
