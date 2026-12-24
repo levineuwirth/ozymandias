@@ -5,6 +5,8 @@
 
    Public API (window.Annotations):
      .add(text, color, note, range) → ann object, or null
+     .refused → after an add() that gave null: whether the browser's
+                storage refused it (and not the passage)
      .remove(id)
      .clearAll()
 */
@@ -51,9 +53,12 @@
             'mark.user-annotation[data-ann-id="' + CSS.escape(id) + '"]');
     }
 
+    /* Whether it was stored: a browser may refuse (storage full, or
+       turned off), and ozyUtils.safeStorage says so. This file's own
+       try/catch said nothing, and a highlight that was never stored was
+       shown as saved and gone at the next load (audit 2026-12-24, J1-3). */
     function saveAll(list) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
-        catch (e) {}
+        return window.ozyUtils.safeStorage.set(STORAGE_KEY, JSON.stringify(list));
     }
 
     /* C03: an annotation is keyed by the page's URL, and a directory-routed
@@ -85,18 +90,23 @@
     function addRaw(ann) {
         var list = loadAll();
         list.push(ann);
-        saveAll(list);
+        return saveAll(list);
     }
 
-    function removeById(id) {
-        saveAll(loadAll().filter(function (a) { return a.id !== id; }));
-        marksOf(id).forEach(function (mark) {
+    /* Take a highlight's marks off the page, its text left as it was. */
+    function unwrap(marks) {
+        marks.forEach(function (mark) {
             var parent = mark.parentNode;
             if (!parent) return;
             while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
             parent.removeChild(mark);
             parent.normalize();
         });
+    }
+
+    function removeById(id) {
+        saveAll(loadAll().filter(function (a) { return a.id !== id; }));
+        unwrap(marksOf(id));
         hideTooltip(true);
     }
 
@@ -328,6 +338,13 @@
         tooltip.addEventListener('focusout', function (e) {
             if (!tooltip.contains(e.relatedTarget)) hideTooltip(false);
         });
+
+        /* Escape dismisses one the pointer opened, too, as it does a link
+           popup: with focus elsewhere on the page, no listener above hears
+           the key (audit 2026-12-24, J1-7). */
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && tooltip.classList.contains('is-visible')) hideTooltip(true);
+        });
     }
 
     /* Defer to the shared utility (loaded synchronously from
@@ -431,6 +448,7 @@
            text either side is stored with it, to find the same place
            again on the next load. */
         add: function (text, color, note, range) {
+            this.refused = false;
             var root   = annotationRoot();
             var needle = collapse(text || '');
             if (!needle) return null;
@@ -453,19 +471,21 @@
                not be anchored used to be saved anyway, invisible, and
                removable only by clearing them all. */
             if (!wrap(rangeAt(stream, idx, needle.length), ann).length) return null;
-            addRaw(ann);
+            /* And kept on the page only once it is stored: `refused` tells
+               the caller which of the two it was. */
+            if (!addRaw(ann)) {
+                unwrap(marksOf(ann.id));
+                this.refused = true;
+                return null;
+            }
             return ann;
         },
+        /* True after an add() that the browser's storage refused. */
+        refused: false,
         remove: removeById,
         clearAll: function () {
             saveAll([]);
-            document.querySelectorAll('mark.user-annotation').forEach(function (mark) {
-                var parent = mark.parentNode;
-                if (!parent) return;
-                while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
-                parent.removeChild(mark);
-                parent.normalize();
-            });
+            unwrap(document.querySelectorAll('mark.user-annotation'));
             hideTooltip(true);
         },
     };

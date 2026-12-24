@@ -403,6 +403,26 @@ class Annotations(unittest.TestCase):
                 self.expect(page.locator("mark.user-annotation")).to_have_count(1)
 
     @requires_switch("annotations")
+    def test_a_highlight_the_browser_will_not_store_says_so(self) -> None:
+        """Shown as saved, it was gone at the next load (audit 2026-12-24,
+        J1-3): the page keeps no mark that storage does not hold."""
+        full = """() => { Storage.prototype.setItem = function () {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }; }"""
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                page = self.fixture(browser)
+                self.highlight(page, "#wrapped", "three", "accounts")
+                self.expect(page.locator("mark.user-annotation")).to_have_count(1)
+                page.mouse.click(5, 5)
+                page.evaluate(full)
+                self.highlight(page, "#plain", "Serendipity", "prepared")
+                error = page.locator(".ann-picker.is-visible .ann-picker-error")
+                self.expect(error).to_have_text("Your browser would not store this highlight.")
+                self.expect(page.locator("mark.user-annotation")).to_have_count(1)
+                self.assertEqual(page.evaluate("document.querySelector('#plain').childNodes.length"), 1)
+                self.assertEqual(len(self.stored(page)), 1)
+
+    @requires_switch("annotations")
     def test_tooltip_and_delete(self) -> None:
         note = '<img src=x onerror="window.__pwned=1">a note'
         for browser in BROWSERS:
@@ -420,6 +440,16 @@ class Annotations(unittest.TestCase):
                 # The paragraph is whole again: one text node, as before.
                 self.assertEqual(page.evaluate("document.querySelector('#plain').childNodes.length"), 1)
                 self.assertIsNone(page.evaluate("window.__pwned"))
+            with self.subTest(browser=browser, how="pointer, then Escape"):
+                # Focus is elsewhere on the page: the key reaches neither the
+                # mark nor the tooltip (audit 2026-12-24, J1-7).
+                self.highlight(page, "#echo", "told", "again", note="hovered")
+                page.mouse.click(5, 5)
+                page.hover("#echo mark")
+                self.expect(page.locator(".ann-tooltip.is-visible")).to_have_count(1)
+                page.keyboard.press("Escape")
+                self.expect(page.locator(".ann-tooltip.is-visible")).to_have_count(0)
+                page.mouse.move(5, 5)
             with self.subTest(browser=browser, how="keyboard"):
                 self.highlight(page, "#wrapped", "three", "accounts", note="keys")
                 page.mouse.click(5, 5)

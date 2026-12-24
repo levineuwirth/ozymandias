@@ -516,7 +516,9 @@
                     msg.setAttribute('role', 'alert');
                     picker.appendChild(msg);
                 }
-                msg.textContent = 'This passage could not be highlighted.';
+                msg.textContent = window.Annotations.refused
+                    ? 'Your browser would not store this highlight.'
+                    : 'This passage could not be highlighted.';
                 return;
             }
             hidePicker();
