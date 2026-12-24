@@ -426,6 +426,27 @@ def check_home_paths(site_dir: str, report: Report) -> None:
                 report.error("home-paths", f"{rel}: unreadable ZIP ({exc})")
 
 
+def check_readable(site_dir: str, report: Report) -> None:
+    """M-1 (audit 2026-12-24) — a server that does not own the files can
+    read each one and enter each directory. A tool that wrote through
+    ``tempfile.mkstemp`` left a file 0600; the generator copies a static file
+    with its permissions and ``rsync -a`` keeps them, so the file was
+    published and answered 403."""
+    report.check("readable")
+    for dirpath, dirnames, filenames in os.walk(site_dir):
+        dirnames.sort()
+        for name, needed, what in ([(d, 0o005, "directory others cannot enter") for d in dirnames]
+                                   + [(f, 0o004, "file others cannot read") for f in sorted(filenames)]):
+            full = os.path.join(dirpath, name)
+            try:
+                mode = os.stat(full).st_mode
+            except OSError:
+                continue   # a dangling link: not this check's
+            if mode & needed != needed:
+                rel = os.path.relpath(full, site_dir)
+                report.error("readable", f"{rel}: a {what} (mode {mode & 0o777:03o})")
+
+
 def check_no_drafts_dir(site_dir: str, report: Report) -> None:
     """B08 — dev drafts must not be present in a production tree."""
     report.check("drafts-dir")
@@ -1168,6 +1189,7 @@ def main(argv: list[str] | None = None) -> int:
 
     check_private_files(site_dir, report)
     check_home_paths(site_dir, report)
+    check_readable(site_dir, report)
     check_no_drafts_dir(site_dir, report)
     check_html_corpus(site_dir, html_files, report)
     for rel in site_feeds():

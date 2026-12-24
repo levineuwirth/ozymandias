@@ -281,6 +281,21 @@ class CheckSiteTestCase(unittest.TestCase):
         code, output = self.run_as("runner", "/home/runner")
         self.assertEqual(code, 0, output)
 
+    def test_a_file_the_server_cannot_read_fails(self):
+        path = self.site.write("coffee/map.json", "[]")
+        path.chmod(0o600)
+        code, output = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertIn("coffee/map.json: a file others cannot read (mode 600)", output)
+        path.chmod(0o644)
+        self.assertEqual(self.run_gate()[0], 0)
+
+    def test_a_directory_the_server_cannot_enter_fails(self):
+        self.site.write("coffee/map.json", "[]").parent.chmod(0o700)
+        code, output = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertIn("coffee: a directory others cannot enter (mode 700)", output)
+
     def test_pycache_directory_fails(self):
         self.site.write("source/tools/__pycache__/embed.cpython-313.pyc", "x")
         code, output = self.run_gate()
