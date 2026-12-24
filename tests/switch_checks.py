@@ -106,7 +106,11 @@ def math_on(site: Path) -> None:
     essay = text(site, CAPABILITIES)
     for mark in ('class="math inline"', 'class="math display"', "/js/math.js", "<math"):
         assert mark in essay, f"the essay's math has no {mark}"
-    assert "<math" in essay, "the essay's abstract has no MathML"
+    # The abstract's own: this asserted "<math" of the whole essay a second
+    # time, and never looked at the abstract (audit 2026-12-24, T-3).
+    abstract = re.search(r'<div class="meta-row meta-description">(.*?)</div>', essay, re.S)
+    assert abstract, "the essay has no abstract"
+    assert "<math" in abstract.group(1), "the essay's abstract has no MathML"
     captions = "".join(captions_of(essay))
     if captions:   # the figures are viz's
         assert CAPTION_MATH not in captions and 'class="math inline"' in captions, \
@@ -618,6 +622,12 @@ def tag_pages_off(site: Path) -> None:
 TAG_MAP_ASSETS = re.compile(r'(?:css/tag-map\.css|js/tag-map\.js)')
 
 
+def loads_both(page: str, name: str) -> bool:
+    """Whether a page loads a feature's stylesheet and its script: the
+    checks that say "and" accepted either (audit 2026-12-24, T-3)."""
+    return f"css/{name}.css" in page and f"js/{name}.js" in page
+
+
 def tag_map_on(site: Path) -> None:
     whole = text(site, "map/index.html")
     assert 'class="tag-map' in whole, "/map/ has no map"
@@ -625,7 +635,7 @@ def tag_map_on(site: Path) -> None:
         "/map/ does not link the portal"
     tag_page = text(site, f"{TAGGED}/index.html")
     assert "tag-map--focus" in tag_page, f"/{TAGGED}/ has no map with its region lit"
-    assert TAG_MAP_ASSETS.search(tag_page), f"/{TAGGED}/ does not load the map's stylesheet and script"
+    assert loads_both(tag_page, "tag-map"), f"/{TAGGED}/ does not load the map's stylesheet and script"
 
 
 def tag_map_off(site: Path) -> None:
@@ -644,7 +654,7 @@ def portal_shelf_on(site: Path) -> None:
     assert "data-portal-shelf" in home, "the home page's portals are not a shelf"
     assert re.search(rf'<a class="portal-spine[^"]*" href="[./]*{TAGGED}/"', home), "no spine for the portal"
     assert 'class="hp-portals"' not in home, "the home page lists the portals as well"
-    assert PORTAL_SHELF_ASSETS.search(home), "the home page does not load the shelf's stylesheet and script"
+    assert loads_both(home, "portal-shelf"), "the home page does not load the shelf's stylesheet and script"
 
 
 def portal_shelf_off(site: Path) -> None:
