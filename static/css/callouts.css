@@ -111,8 +111,9 @@
 
 /* ============================================================
    ANNOTATION
-   Editorial callout boxes: definitions, notes, remarks, warnings.
-   Two variants: static (always visible) and collapsible.
+   Editorial callouts: definitions, notes, remarks, warnings.
+   Two variants: static, a box always visible, and collapsible, a
+   disclosure the reader opens (below).
    ============================================================ */
 
 .annotation {
@@ -123,20 +124,51 @@
 }
 
 
-.annotation-header {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.5rem 0.85rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-offset);
+/* A collapsible annotation: a native disclosure (Filters.Annotations
+   writes the <details>), not a box. A rule down the column's edge, one
+   line that says what is inside, and the body under it; it reads as part
+   of the text and not as a panel set into it. It opens without a script.
+   The sign at the line's end is drawn, + closed and − open, in place of
+   the browser's marker. */
+#markdownBody .annotation-fold {
+    margin: 1.4rem 0;
+    padding-left: 0.95rem;
+    border-left: 1px solid var(--border);
 }
 
 
-.annotation-label {
+#markdownBody .annotation-fold > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    cursor: pointer;
+    list-style: none;
+    color: var(--text-muted);
+}
+
+
+#markdownBody .annotation-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+
+#markdownBody .annotation-fold > summary::after {
+    content: "+";
+    margin-left: auto;
+    font-size: var(--step--1);
+    line-height: 1;
+    color: var(--text-faint);
+}
+
+
+#markdownBody .annotation-fold[open] > summary::after {
+    content: "\2212";
+}
+
+
+.annotation-fold-label {
     font-family: var(--font-sans);
-    font-size: var(--step--3);
+    font-size: var(--step--2);
     font-weight: var(--weight-semibold);
     font-variant-caps: all-small-caps;
     letter-spacing: calc(0.06em * var(--tracking-scale));
@@ -145,61 +177,57 @@
 }
 
 
-.annotation-name {
-    font-family: var(--font-sans);
-    font-size: var(--step--2);
-    color: var(--text-muted);
+.annotation-fold-name {
+    font-size: var(--step--1);
     font-style: italic;
-    flex: 1;
     min-width: 0;
-}
-
-
-.annotation-toggle {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    font-size: var(--step--3);
-    color: var(--text-faint);
-    padding: 0;
-    line-height: 1;
-    flex-shrink: 0;
     transition: color var(--transition-fast);
-    white-space: nowrap;
 }
 
 
-.annotation-toggle:hover {
+/* A title in the name: upright, as emphasis within italics is. */
+.annotation-fold-name em {
+    font-style: normal;
+}
+
+
+#markdownBody .annotation-fold > summary:hover .annotation-fold-name {
+    color: var(--text);
+}
+
+
+/* A note of one paragraph is set a size down, in the muted ink; a longer
+   one (a primer) is read as text, at the text's size and color. */
+#markdownBody .annotation-fold-body {
+    padding-top: 0.5rem;
+    font-size: var(--step--1);
     color: var(--text-muted);
 }
 
 
-.annotation-body {
-    padding: 0.825rem 0.85rem;
+#markdownBody .annotation-fold--long > .annotation-fold-body {
+    font-size: var(--step-0);
+    color: var(--text);
 }
 
 
-/* Collapsible variant: body hidden until toggled.
-   Only max-height transitions — padding applies instantly so that
-   scrollHeight reads the correct full height before the animation starts. */
-.annotation--collapsible .annotation-body {
-    overflow: hidden;
-    max-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    transition: max-height calc(0.35s * var(--motion-scale)) ease;
+#markdownBody .annotation-fold-body > :first-child {
+    margin-top: 0;
 }
 
 
-.annotation--collapsible.is-open .annotation-body {
-    padding-top: 0.825rem;
-    padding-bottom: 0.825rem;
+#markdownBody .annotation-fold-body > :last-child {
+    margin-bottom: 0;
 }
 
 
-/* Static variant: always open, no toggle */
-.annotation--static .annotation-header {
-    border-bottom: 1px solid var(--border);
+/* Its paragraphs are set apart, not indented: the indent is the essay's. */
+#markdownBody .annotation-fold-body p {
+    text-indent: 0;
+}
+
+
+#markdownBody .annotation-fold-body p + p {
+    margin-top: 0.8em;
 }
 }

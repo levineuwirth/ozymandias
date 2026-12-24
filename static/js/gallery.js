@@ -479,30 +479,6 @@
     }
 
     /* ============================================================
-       ANNOTATIONS  (collapsible .annotation--collapsible boxes)
-       ============================================================ */
-
-    function initAnnotations() {
-        document.querySelectorAll('.annotation--collapsible').forEach(function (el) {
-            var toggle = el.querySelector('.annotation-toggle');
-            var body   = el.querySelector('.annotation-body');
-            if (!toggle || !body) return;
-
-            function setOpen(open) {
-                el.classList.toggle('is-open', open);
-                toggle.setAttribute('aria-expanded', String(open));
-                toggle.textContent = open ? '▾ collapse' : '▸ expand';
-                body.style.maxHeight = open ? body.scrollHeight + 'px' : '0';
-            }
-
-            setOpen(false);
-            toggle.addEventListener('click', function () {
-                setOpen(!el.classList.contains('is-open'));
-            });
-        });
-    }
-
-    /* ============================================================
        INIT
        ============================================================ */
 
@@ -522,7 +498,6 @@
 
         if (exhibits.length > 0) patchTOC();
 
-        initAnnotations();
     });
 
 })();

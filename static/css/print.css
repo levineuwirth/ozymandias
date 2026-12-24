@@ -83,6 +83,22 @@
     }
 
 
+    /* ----------------------------------------------------------------
+       A disclosure left closed prints open, for the same reason: a
+       folded annotation, a letter, any <details> in the body. What a
+       closed one hides is its ::details-content, and the browser hides
+       it with content-visibility; the sign that offers to open it has
+       nothing to offer on paper.
+    ---------------------------------------------------------------- */
+    #markdownBody details:not([open])::details-content {
+        content-visibility: visible !important;
+    }
+
+    #markdownBody .annotation-fold > summary::after {
+        display: none;
+    }
+
+
     /* The mobile TOC bar's screen rule also adds `body { padding-bottom: 2.5rem }`
        to clear the fixed strip — undo it on paper. */
     body {

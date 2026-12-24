@@ -831,13 +831,6 @@ pre code {
 
 
 
-/* Paragraphs inside annotation bodies: no first-line indent.
-   Annotations are short callouts, not body prose; the indent reads as a
-   typographic glitch when stacked inside the bordered box. */
-#markdownBody .annotation-body p + p {
-    text-indent: 0;
-    margin-top: 0.825rem;
-}
 
 
 

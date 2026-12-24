@@ -52,6 +52,20 @@ A note names it too.^[As [](#fig-plate) shows, from the margin.]
 
 ![A credit for a plain image, with [its source](https://example.org/plain).](plain.png)
 
+::: {.annotation .annotation--static}
+A static annotation: a box, always open.
+:::
+
+::: {#fold-note .annotation .annotation--collapsible name="A folded \"note\" & the *Essais*' name"}
+One paragraph, with a note of its own.^[From inside the fold.]
+:::
+
+::: {.annotation .annotation--collapsible .open .marked label="Primer" name="A long one"}
+Its first paragraph.
+
+Its second, so it is read as text.
+:::
+
 ::: aftermatter
 Closing matter.
 :::

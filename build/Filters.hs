@@ -25,6 +25,7 @@ import qualified Filters.EmbedPdf      as EmbedPdf
 import qualified Filters.Code       as Code
 import qualified Filters.Images     as Images
 import qualified Filters.Aftermatter as Aftermatter
+import qualified Filters.Annotations as Annotations
 import qualified Filters.FigureRefs as FigureRefs
 
 -- | Apply all AST-level filters in pipeline order.
@@ -65,6 +66,9 @@ applyAll cfg numberFigures srcDir initials doc = do
         . Smallcaps.apply
         . on "math" Math.apply
         . on "code" Code.apply
+        -- First of these: the line it writes for a collapsible annotation
+        -- is prose to every filter after it.
+        . Annotations.apply
         $ sourceRefsDone
   where
     on name filter' = if switchOn cfg name then filter' else id

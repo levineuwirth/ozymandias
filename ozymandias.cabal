@@ -77,6 +77,7 @@ executable site
         Filters.Images
         Filters.Score
         Filters.Aftermatter
+        Filters.Annotations
         Filters.Viz
         Utils
     build-depends:

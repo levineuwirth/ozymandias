@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 from tests._browser import BROWSERS, check_site, enforcing_csp, require_playwright, requires_browser, site_server
-from tests.target import kind_route
+from tests.target import any_page, kind_route
 
 # Pages whose printing has gone wrong, or that set text on ink.
 KINDS = ("music-index", "composition", "essay", "library", "build")
@@ -104,6 +104,40 @@ class Paper(unittest.TestCase):
                     with self.subTest(browser=browser, theme=theme, page=kind):
                         page.goto(self.base + path, wait_until="load")
                         self.assertEqual(page.evaluate(INK, LEAST), [])
+
+    def test_a_closed_disclosure_prints_open(self) -> None:
+        """Paper has no toggle: what a closed <details> holds is printed.
+
+        A folded annotation is put into a page's body, as
+        Filters.Annotations writes one. On screen its body is not shown;
+        laid out for print it is, and its sign is not drawn."""
+        fold = """
+        () => {
+            const d = document.createElement('details');
+            d.className = 'annotation-fold';
+            d.innerHTML = '<summary><span class="annotation-fold-label">Note</span></summary>'
+                + '<div class="annotation-fold-body"><p id="folded-away">Folded away.</p></div>';
+            document.getElementById('markdownBody').append(d);
+        }"""
+        seen = """
+        () => ({
+            shown: document.getElementById('folded-away').checkVisibility(),
+            sign: getComputedStyle(document.querySelector('.annotation-fold > summary'), '::after').display,
+        })"""
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                context = self.browsers[browser].new_context(viewport={"width": 800, "height": 1100})
+                self.addCleanup(context.close)
+                page = context.new_page()
+                page.goto(self.base + any_page(), wait_until="load")
+                page.evaluate(fold)
+                screen = page.evaluate(seen)
+                self.assertFalse(screen["shown"], "closed, it is not shown on screen")
+                self.assertNotEqual(screen["sign"], "none")
+                page.emulate_media(media="print")
+                paper = page.evaluate(seen)
+                self.assertTrue(paper["shown"], "closed, it was left off the paper")
+                self.assertEqual(paper["sign"], "none")
 
 
 if __name__ == "__main__":
