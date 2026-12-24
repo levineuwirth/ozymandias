@@ -413,17 +413,30 @@
 }
 
 
+/* The overlay shows the page's own SVG again, so it takes the page's
+   rules for it (.score-fragment-inner svg, above): MuseScore's notation,
+   which has no fill of its own, in the text's color, and its white ground
+   and knockouts in the page's. Without them an enlarged MuseScore
+   fragment was black notation on paper-white in a dark theme (audit
+   2026-12-24, C2-1). */
 #gallery-overlay-body.is-score svg {
     width: 100%;
     height: auto;
     max-height: calc(100vh - 16rem); /* body height minus 2rem padding each side */
     display: block;
     color: var(--text);
+    fill: currentColor;
 }
 
 
 #gallery-overlay-body.is-score svg > rect:first-child {
     fill: none;
+}
+
+#gallery-overlay-body.is-score svg [fill="#ffffff" i],
+#gallery-overlay-body.is-score svg [fill="#fff" i],
+#gallery-overlay-body.is-score svg [fill="white" i] {
+    fill: var(--bg);
 }
 
 

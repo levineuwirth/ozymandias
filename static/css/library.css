@@ -180,13 +180,18 @@
 
 /* Per-shelf ornament sitting before the heading text. SVGs in
    /images/dingbats/ painted via mask-image so they inherit
-   currentColor (→ the same muted tone as the heading). */
+   currentColor (→ the same muted tone as the heading). A shelf with no
+   ornament of its own below has the fleuron: with no mask at all the
+   ornament was a square of solid ink, as Photography's was (audit
+   2026-12-24, X-1). */
 .library-section-ornament {
     display: inline-block;
     width: 1em;
     height: 1em;
     margin-right: 0.5em;
     background-color: currentColor;
+    mask-image: url('/images/dingbats/fleuron.svg');
+    -webkit-mask-image: url('/images/dingbats/fleuron.svg');
     mask-repeat: no-repeat;
     mask-position: center;
     mask-size: contain;

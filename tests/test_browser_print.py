@@ -88,6 +88,9 @@ class Paper(unittest.TestCase):
 
     def test_no_text_prints_white_on_white(self) -> None:
         paths = {kind: kind_route(kind) for kind in KINDS}
+        # The home page stands its portals on a shelf, spines of ink as the
+        # catalogue's are (audit 2026-12-24, C1-2).
+        paths["home"] = "/"
         for browser in BROWSERS:
             for theme in ("light", "dark"):
                 context = self.browsers[browser].new_context(viewport={"width": 800, "height": 1100})

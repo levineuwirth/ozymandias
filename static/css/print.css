@@ -401,9 +401,14 @@
     /* A spine is the page's ground lettered on a block of ink. Printed
        without background graphics the block went and the lettering, the
        page's white, went with it (audit 2026-12-08, A08): on paper every
-       spine is drawn as the empty slot is, an outline. */
+       spine is drawn as the empty slot is, an outline. The home page's
+       shelf of portals is the same block of ink and was left out (audit
+       2026-12-24, C1-2); its rule is spelled with the element so that it
+       wins over portal-shelf.css's, whichever is read later. */
     .shelf-spine,
-    .shelf-spine:visited {
+    .shelf-spine:visited,
+    #markdownBody a.portal-spine,
+    #markdownBody a.portal-spine:visited {
         background: transparent;
         color: var(--text);
         box-shadow: none;
@@ -412,7 +417,9 @@
 
 
     .shelf-spine::before,
-    .shelf-spine::after {
+    .shelf-spine::after,
+    a.portal-spine::before,
+    a.portal-spine::after {
         border-color: color-mix(in srgb, var(--text) 40%, transparent);
     }}
 
