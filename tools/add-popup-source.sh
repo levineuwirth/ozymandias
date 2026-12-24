@@ -140,14 +140,30 @@ fi
 
 # ── PROVIDERS entry stub ─────────────────────────────────────────────
 
+# The host readers' links have, as a pattern for the whole host name with
+# its dots escaped. Every PROVIDERS entry has one, and getProvider asks it
+# of each listed entry before `match`: a stub without it threw a TypeError
+# for every link no earlier entry claimed (audit 2026-12-24, P1-1).
+SAMPLE_HOST=$(printf '%s' "$SAMPLE_URL" | awk -F/ '{print tolower($3)}' | sed 's/:[0-9]*$//')
+if printf '%s' "$SAMPLE_HOST" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'; then
+    BARE_HOST=$(printf '%s' "${SAMPLE_HOST#www.}" | sed 's/\./\\./g')
+    case "$SAMPLE_HOST" in
+        www.*) HOST_PATTERN="/^(?:www\\.)?$BARE_HOST\$/" ;;
+        *)     HOST_PATTERN="/^$BARE_HOST\$/" ;;
+    esac
+else
+    HOST_PATTERN='/^TODO-host-of-the-public-URL$/'
+fi
+
 echo
-bold "── paste into static/js/popups.js (PROVIDERS array) ──"
+bold "── paste into the engine's static/js/popups.js (PROVIDERS array) ──"
 dim   "   Insertion order = match priority; pick a spot before less-specific entries."
 echo
 cat <<EOF
         /* $LABEL — TODO: one-line description. */
         {
             name: '$NAME', label: '$LABEL',
+            host:  $HOST_PATTERN,
             match: /TODO-regex-for-public-URL/,
             fetchType: '$FETCH_TYPE',
             url: function (ctx) {
@@ -258,24 +274,31 @@ fi
 
 echo
 bold "── remaining manual steps ──"
+dim   "   Steps 1 to 5 are in the engine (engine/ from the site); 6 is the site's."
 cat <<EOF
   1. In static/js/popups.js: paste the PROVIDERS entry into the table
-     (it lives after the provider helpers; order = match priority) and
-     fill the TODO regex + parse() body.
+     (it lives after the provider helpers; order = match priority),
+     check its host pattern, and fill the TODO regex + parse() body.
 
-  2. In static/css/popups.css: add an icon rule (copy any existing
+  2. In switches.yaml: add $NAME to popups' \`providers:\` list. The
+     build refuses a site that lists a provider the engine does not.
+
+  3. In static/css/popups.css: add an icon rule (copy any existing
      .popup-source[data-popup-source="…"]::before block and swap in the
      $NAME key + the mask-image path).
 
-  3. Add static/images/link-icons/$NAME.svg — used by both the inline
+  4. Add static/images/link-icons/$NAME.svg — used by both the inline
      link icon and the popup source label. Monochrome SVG, currentColor.
 
-  4. In build/Filters/Links.hs: add a clause to \`domainIcon\` so links
+  5. In build/Filters/Links.hs: add a clause to \`domainIcon\` so links
      to this source get data-link-icon="$NAME" at build time.
+
+  6. In the site's site.yaml: add $NAME to \`popup-providers:\`. An
+     entry the site does not list is never asked.
 EOF
 
 if [[ "$NEEDS_PROXY" -eq 0 && -n "$UPSTREAM_HOST" ]]; then
-    echo "  5. Add https://$UPSTREAM_HOST to connect-src in"
+    echo "  7. Add https://$UPSTREAM_HOST to connect-src in"
     echo "     nginx/security-headers.conf (direct CORS fetches are blocked"
     echo "     by CSP otherwise), and mirror it in the popups.js top-comment."
 fi

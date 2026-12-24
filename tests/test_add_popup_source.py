@@ -5,6 +5,7 @@ curl and the site's config stubbed; nothing is appended (the last answer
 is no).
 """
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -89,6 +90,34 @@ class AddPopupSource(unittest.TestCase):
         r, conf = self.run_tool('zenodo', 'https://zenodo.org/api/records/12345', answer='y')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn('location ^~ /proxy/zenodo/ {', conf)
+
+    def test_the_stub_has_what_every_provider_has(self):
+        """popups.js asks `host` of every listed entry before `match`; the
+        stub had none, and a pasted entry threw for every link no earlier
+        entry claimed (audit 2026-12-24, P1-1). Whatever every entry of
+        PROVIDERS has, the stub has."""
+        def keys(entry):
+            return set(re.findall(r'^ {12}(\w+):', entry, re.M)) | set(re.findall(r'^ {12}name: [^\n]*?\b(label):', entry, re.M))
+        js = (ENGINE / 'static/js/popups.js').read_text()
+        table = js[js.index('    var PROVIDERS = ['):]
+        table = table[:table.index('\n    ];')]
+        entries = re.findall(r'^ {8}\{\n.*?^ {8}\},?$', table, re.M | re.S)
+        self.assertGreater(len(entries), 5)
+        shared = set.intersection(*map(keys, entries))
+        self.assertLessEqual({'name', 'label', 'host', 'match', 'url', 'parse'}, shared)
+
+        r, _ = self.run_tool('zenodo', 'https://zenodo.org/api/records/12345')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        stub = re.search(r'^ {8}\{\n.*?^ {8}\},?$', r.stdout, re.M | re.S)
+        self.assertIsNotNone(stub, r.stdout)
+        self.assertEqual(shared - keys(stub.group(0)), set())
+        # The sample link's host, whole and escaped.
+        self.assertIn(r"host:  /^zenodo\.org$/,", stub.group(0))
+
+    def test_the_checklist_names_both_registrations(self):
+        r, _ = self.run_tool('zenodo', 'https://zenodo.org/api/records/12345')
+        self.assertIn("In switches.yaml: add zenodo to popups' `providers:` list", r.stdout)
+        self.assertIn("site.yaml: add zenodo to `popup-providers:`", r.stdout)
 
 
 if __name__ == '__main__':
