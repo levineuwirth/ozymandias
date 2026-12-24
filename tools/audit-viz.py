@@ -86,20 +86,57 @@ def find_scripts(paths: list[str]) -> list[Path]:
     return sorted(set(found))
 
 
-def render(script: Path) -> str | None:
+def script_environment() -> dict[str, str]:
+    """What the build runs a figure script in (Filters/Viz.hs,
+    scriptEnvironment): the directory holding viz_theme.py first on
+    PYTHONPATH (the site's tools/ if it has its own, else the engine's,
+    beside this file), and matplotlib's Agg backend unless the caller chose
+    one. Without these every figure failed here on its first import, and
+    the report said only that the script had exited (audit 2026-12-24,
+    P1-2)."""
+    own = SITE_ROOT / "tools"
+    theme = own if (own / "viz_theme.py").is_file() else Path(__file__).resolve().parent
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(theme), env.get("PYTHONPATH", "")) if p)
+    env.setdefault("MPLBACKEND", "Agg")
+    return env
+
+
+def render(script: Path) -> tuple[str | None, str]:
+    """The figure a script prints, or None and the last of what it said."""
     venv = SITE_ROOT / ".venv" / "bin" / "python3"
     exe = str(venv) if venv.is_file() else sys.executable
     result = subprocess.run(
-        [exe, str(script)], cwd=SITE_ROOT, capture_output=True, text=True, timeout=180
+        [exe, str(script)], cwd=SITE_ROOT, capture_output=True, text=True, timeout=180,
+        env=script_environment(),
     )
     if result.returncode != 0:
-        return None
-    return result.stdout
+        return None, "\n".join(result.stderr.strip().splitlines()[-3:])
+    return result.stdout, ""
 
 
-# ---------------------------------------------------------------------------
-# Colour
-# ---------------------------------------------------------------------------
+def svg_document(output: str) -> tuple[str | None, str]:
+    """The figure in what a script printed: its first XML document, or None
+    and why not. A script may print companions after its <svg> (a table of
+    the same numbers, a list of steps), which the build puts on the page
+    with it; they are HTML, not part of the picture, and are left out here.
+    Read whole, such output stopped the audit with a traceback."""
+    try:
+        ET.fromstring(output)
+        return output, ""
+    except ET.ParseError as e:
+        if "junk after document element" not in str(e):
+            return None, str(e)
+        # Where the second element begins: a line and a column, the column
+        # counted in characters.
+        line, column = e.position
+        end = sum(len(text) + 1 for text in output.split("\n")[:line - 1]) + column
+        try:
+            ET.fromstring(output[:end])
+        except ET.ParseError as again:
+            return None, str(again)
+        return output[:end].rstrip(), ""
+
 
 def parse_hex(value: str) -> tuple[int, int, int] | None:
     value = value.strip()
@@ -270,10 +307,17 @@ def main() -> int:
 
     total = 0
     for script in scripts:
-        svg = render(script)
+        svg, said = render(script)
         rel = os.path.relpath(script, SITE_ROOT)
         if svg is None:
             print(f"{rel}\n  ERROR: script exited non-zero")
+            for line in said.splitlines():
+                print(f"    {line}")
+            total += 1
+            continue
+        svg, why = svg_document(svg)
+        if svg is None:
+            print(f"{rel}\n  ERROR: what the script printed is not an SVG document ({why})")
             total += 1
             continue
         issues = (check_metadata(svg) + check_size(svg)
