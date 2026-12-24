@@ -20,10 +20,24 @@
     $body$
 </main>
 $if(footer-deps)$$endif$
-$if(backlinks)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
+$if(further-reading-refs)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
+$else$$if(bibliography)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
+$else$$if(backlinks)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
 $else$$if(similar-links)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
 $else$$if(has-epistemic)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
-$endif$$endif$$endif$$if(backlinks)$
+$endif$$endif$$endif$$endif$$endif$$if(further-reading-refs)$
+    <div class="meta-footer-full" id="further-reading">
+        <h2>Further Reading</h2>
+        $further-reading-refs$
+    </div>
+$endif$
+$if(bibliography)$
+    <div class="meta-footer-full" id="bibliography">
+        <h2>Bibliography</h2>
+        $bibliography$
+    </div>
+$endif$
+$if(backlinks)$
     <section class="meta-footer-full meta-footer-backlinks" id="backlinks" aria-labelledby="backlinks-heading">
         <h2 id="backlinks-heading">Backlinks</h2>
         $backlinks$
@@ -38,7 +52,9 @@ $endif$
 $if(has-epistemic)$
     $partial("templates/partials/epistemic-record.html")$
 $endif$
-$if(backlinks)$</section>
+$if(further-reading-refs)$</section>
+$else$$if(bibliography)$</section>
+$else$$if(backlinks)$</section>
 $else$$if(similar-links)$</section>
 $else$$if(has-epistemic)$</section>
-$endif$$endif$$endif$
+$endif$$endif$$endif$$endif$$endif$

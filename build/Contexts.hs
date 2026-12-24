@@ -1505,6 +1505,11 @@ postCtx =
     <> affiliationField
     <> backlinksField
     <> similarLinksField
+    -- A post is compiled as an essay is, so its citations are numbered
+    -- and link to #ref-<key>: the list they link into has to be on the
+    -- page (audit 2026-12-24, H3-1).
+    <> bibliographyField
+    <> furtherReadingField
     <> footerDepsField
     <> dateField "date"     writerlyDate
     <> dateField "date-iso" isoDate

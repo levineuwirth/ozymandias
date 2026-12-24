@@ -190,6 +190,7 @@ def pdf_viewer_off(site: Path) -> None:
 
 
 SOURCED = "data/bibliography.bib"   # the file the essay names, three ways
+POST = "<title>Written Together"     # the post that cites, and lists further reading
 ENGINE_SOURCE = "build/Site.hs"     # one of the engine's, which it names twice
 # What the build writes beside a published file: compressed copies, a
 # signature, a Markdown file's sections.
@@ -520,6 +521,16 @@ def bibliography_on(site: Path) -> None:
     assert 'class="cite-link"' in essay, "the essay's citations are not markers"
     assert 'id="further-reading"' in essay and "ref-gamma2020" in essay, "the essay lists no further reading"
     assert 'href="#bibliography"' in essay, "the essay's metadata does not link its bibliography"
+    # A post is compiled as an essay is: what its citations link to is on
+    # its page too. It had the markers and no list (audit 2026-12-24, H3-1).
+    blog = site / "_site/blog"
+    if blog.is_dir():
+        posts = [t for t in (p.read_text(encoding="utf-8") for p in blog.rglob("*.html")) if POST in t]
+        assert len(posts) == 1, f"{len(posts)} pages are the post that cites"
+        page = posts[0]
+        assert 'class="cite-link"' in page and 'href="#ref-alpha2001"' in page, "the post's citation is not a marker"
+        assert 'id="bibliography"' in page and 'id="ref-alpha2001"' in page, "the post has no bibliography"
+        assert 'id="further-reading"' in page and "beta2010" in page, "the post has no further reading"
 
 
 def bibliography_off(site: Path) -> None:
