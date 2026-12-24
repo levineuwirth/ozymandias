@@ -196,18 +196,23 @@ engine_deletions() {
 # scholarly paper's PDF published beside its page, build/Scholar.hs, and a
 # photograph's year page, /photography/by-year/<year>/, which `captured:`
 # names: a photograph moved out of the year it alone was in leaves that page
-# behind).
-ROUTE_FIELDS='tags|author|authors|collection|series|status|scholarly|preprint|citation-pdf|captured'
+# behind; a composition's score reader, /music/<slug>/score/, which exists
+# only where `score-dir:` or `score-pages:` is set; and a bibliography
+# keyword's page, /bibliography/<keyword>/, from `keywords:`).
+ROUTE_FIELDS='tags|author|authors|collection|series|status|scholarly|preprint|citation-pdf|captured|score-dir|score-pages|keywords'
 
 # Read a document on stdin; print only its route-defining metadata.
 #
 # A file beginning with `---` is Markdown with YAML frontmatter, and only
 # that block is scanned — so a body line reading "status: shipped" inside a
 # code fence can never masquerade as metadata. A file that does not begin
-# with `---` (data/*.yaml) is scanned whole. Indented continuation lines
-# following a matched key are kept, which is what carries the block-sequence
-# form (`tags:` then `  - graph-theory`) as well as the inline
-# `tags: [a, b]` form.
+# with `---` (data/*.yaml) is scanned whole. The lines that continue a
+# matched key are kept: indented ones, which carry the block-sequence form
+# (`tags:` then `  - graph-theory`), and sequence items at column 0
+# (`tags:` then `- music`), which is as valid, and is what PyYAML writes
+# and so what the importers leave. Four music pages had that form, and a
+# tag removed from one changed nothing here (audit 2026-12-24, P2-1). The
+# inline `tags: [a, b]` form is on the key's own line.
 route_fields() {
     awk -v fields="^($ROUTE_FIELDS):" '
         NR == 1 {
@@ -217,7 +222,7 @@ route_fields() {
         delimited && inside && $0 == "---" { exit }
         inside {
             if ($0 ~ fields)            { cur = 1; print; next }
-            if (cur && $0 ~ /^[ \t]/)   { print; next }
+            if (cur && $0 ~ /^([ \t]|-([ \t]|$))/) { print; next }
             cur = 0
         }
     '

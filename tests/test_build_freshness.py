@@ -208,6 +208,56 @@ class BuildFreshnessTestCase(unittest.TestCase):
         self.assertIn("route metadata changed", self.check())
         self.assertTrue(self.cleaned())
 
+    def test_an_unindented_sequence_tag_removal_is_seen(self):
+        """`tags:` then `- music` at column 0, as PyYAML writes it and the
+        importers leave it: the scan kept only the key's line, so the two
+        lists read alike (audit 2026-12-24, P2-1)."""
+        block = PAGE.replace(
+            "tags: [graph-theory, systems]",
+            "tags:\n- graph-theory\n- systems",
+        )
+        self.write("content/essays/one.md", block)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "unindented tags")
+        self.run_script("stamp")
+        self.write("content/essays/one.md", block.replace("\n- systems", ""))
+        self.assertIn("route metadata changed", self.check())
+        self.assertTrue(self.cleaned())
+
+    def test_a_sequence_ends_at_the_next_key(self):
+        # A field that makes no route, after an unindented list: editing it
+        # is not a change to the list.
+        block = PAGE.replace(
+            "tags: [graph-theory, systems]",
+            "tags:\n- graph-theory\nsubtitle: one\nsources:\n- a",
+        )
+        self.write("content/essays/one.md", block)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "unindented tags, then another list")
+        self.run_script("stamp")
+        self.write("content/essays/one.md", block.replace("sources:\n- a", "sources:\n- b"))
+        self.assertNotIn("route metadata changed", self.check())
+        self.assertFalse(self.cleaned())
+
+    def test_removing_what_routes_a_score_reader_or_a_keyword_page_forces_a_clean(self):
+        # /music/<slug>/score/ exists only where score-dir or score-pages is
+        # set, /bibliography/<keyword>/ only where a keyword is (P2-2, X-8).
+        for field in ("score-dir: scores/", "score-pages: 12", "keywords: [lattices]"):
+            with self.subTest(field=field):
+                with_field = PAGE.replace("status: draft", f"status: draft\n{field}")
+                self.assertIn(field, with_field)
+                self.write("content/essays/one.md", with_field)
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", f"with {field}")
+                self.run_script("stamp")
+                self.write("content/essays/one.md", PAGE)
+                (self.root / "CLEANED").unlink(missing_ok=True)
+                self.assertIn("route metadata changed", self.check())
+                self.assertTrue(self.cleaned())
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", "without")
+                self.run_script("stamp")
+
     def test_flagging_a_page_without_route_metadata_as_draft_forces_a_clean(self):
         # A page that generates no routes of its own still has its own: a
         # new `draft: true` withholds it, and only a clean removes the
