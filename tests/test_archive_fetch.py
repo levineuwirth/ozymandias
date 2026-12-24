@@ -42,7 +42,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("X-Robots-Tag", "noarchive")
         self.send_header("Content-Type", "application/pdf")
         self.end_headers()
-        self.wfile.write(BODY * (50 if self.path == "/big.pdf" else 1))
+        try:
+            self.wfile.write(BODY * (50 if self.path == "/big.pdf" else 1))
+        except (BrokenPipeError, ConnectionResetError):
+            # The fetcher hangs up on a file over its cap: that is what
+            # is tested. Unhandled, the server printed a traceback into
+            # the run's output, which read as a failure (it stopped a
+            # deploy, 2026-12-24); whether it did was a matter of timing.
+            pass
 
     def log_message(self, *_):
         pass
