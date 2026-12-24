@@ -10,7 +10,6 @@
 -- entirely (each character is mapped exactly once).
 module Utils
     ( wordCount
-    , readingTime
     , escapeHtml
     , escapeHtmlText
     , inlinesText
@@ -118,11 +117,6 @@ canonicalUrlPath r
 -- | Count the number of words in a string (split on whitespace).
 wordCount :: String -> Int
 wordCount = length . words
-
--- | Estimate reading time in minutes (assumes 200 words per minute).
--- Rounds up — 399 words is 2 minutes, not 1. Minimum is 1 minute.
-readingTime :: String -> Int
-readingTime s = max 1 ((wordCount s + 199) `div` 200)
 
 -- | Escape HTML special characters: @&@, @<@, @>@, @\"@, @\'@.
 --

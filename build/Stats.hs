@@ -53,7 +53,7 @@ import Marks                      (hasMonogram, monogramSvgFieldFor, standingFie
 import qualified Patterns         as P
 import EngineFiles                (filesIn)
 import FooterData                 (normaliseUrl)
-import Utils                      (exposureISO, formatBytes, inDefault, isDevBuild, isSafeUrl, median, outputDirFor, parseIsoDate, readingTime)
+import Utils                      (exposureISO, formatBytes, inDefault, isDevBuild, isSafeUrl, median, outputDirFor, parseIsoDate)
 
 -- ---------------------------------------------------------------------------
 -- Types
@@ -130,8 +130,8 @@ commaInt n
         | x < 100   = "0"  ++ show x
         | otherwise = show x
 
--- | Reading time at 200 words a minute, rounded up like a page's own
---   ('readingTime'), so a total never reads shorter than its parts.
+-- | Reading time at 200 words a minute, rounded up, so a total never
+--   reads shorter than its parts.
 rtStr :: Int -> String
 rtStr totalWords
     | mins < 60 = show mins ++ " min"
@@ -188,51 +188,6 @@ bucketed spec xs =
 -- only that the pattern had matched nothing.
 liveRows :: [TypeRow] -> [TypeRow]
 liveRows = filter ((> 0) . trCount)
-
--- | Strip HTML tags for plain-text word counting.
---
--- Handles:
---   * Tag bodies, including @>@ inside double-quoted attribute values
---     (so @\<img alt=\"a > b\"\>@ doesn't slice the surrounding text).
---   * HTML comments @\<!-- ... --\>@ as a unit.
---   * @\<![CDATA[ ... ]]\>@ sections.
---
--- This is still a heuristic — it does not validate the HTML — but it
--- closes the most common ways for "tag stripping" to leak content.
-stripHtmlTags :: String -> String
-stripHtmlTags = go
-  where
-    go []                                = []
-    go ('<':'!':'-':'-':rest)            = go (dropComment rest)
-    go ('<':'!':'[':'C':'D':'A':'T':'A':'[':rest)
-                                         = go (dropCdata rest)
-    go ('<':rest)                        = go (dropTag rest)
-    go (c:rest)                          = c : go rest
-
-    -- Drop everything up to and including "-->".
-    dropComment ('-':'-':'>':rs) = rs
-    dropComment (_:rs)           = dropComment rs
-    dropComment []               = []
-
-    -- Drop everything up to and including "]]>".
-    dropCdata (']':']':'>':rs) = rs
-    dropCdata (_:rs)           = dropCdata rs
-    dropCdata []               = []
-
-    -- Drop a tag body, respecting double-quoted attribute values.
-    dropTag ('"':rs)  = dropTag (skipQuoted rs)
-    dropTag ('\'':rs) = dropTag (skipApos   rs)
-    dropTag ('>':rs)  = rs
-    dropTag (_:rs)    = dropTag rs
-    dropTag []        = []
-
-    skipQuoted ('"':rs) = rs
-    skipQuoted (_:rs)   = skipQuoted rs
-    skipQuoted []       = []
-
-    skipApos ('\'':rs) = rs
-    skipApos (_:rs)    = skipApos rs
-    skipApos []        = []
 
 -- | A URL for a backlinks key that matches no page in the corpus: a
 -- directory key, or one whose last segment has an extension, is already
@@ -1092,18 +1047,14 @@ corpusRows c = liveRows $
        [ TypeRow label (length items) (sum wcs) True | WritingKind label items wcs <- cKinds c ]
     ++ [ TypeRow "Photographs" (length (cPhotos c)) 0 False ]
 
--- | Either page, framed as an essay: its table of contents, a word count
---   and reading time of the rendered tables, title, abstract, and the
---   page's mark. The abstract is a constField, not front matter, so
+-- | Either page, framed as an essay: its table of contents, title,
+--   abstract, and the page's mark. The abstract is a constField, not front matter, so
 --   Contexts.descriptionField cannot see it and would fall through to a
 --   body excerpt — a table cell — hence the explicit description (C01).
 statsPage :: String -> String -> FilePath -> H.Html -> H.Html -> Compiler (Item String)
 statsPage title abstract markPath toc htmlContent = do
     let contentString = renderHtml htmlContent
-        plainText     = stripHtmlTags contentString
         ctx           = constField "toc"          (renderHtml toc)
-                     <> constField "word-count"   (show (length (words plainText)))
-                     <> constField "reading-time" (show (readingTime plainText))
                      <> constField "title"        title
                      <> constField "abstract"     abstract
                      <> constField "description"  abstract

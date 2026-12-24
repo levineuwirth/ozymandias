@@ -2,7 +2,7 @@
    Content providers (in dispatch priority order):
      1.  Local annotations  — /data/annotations.json (any URL, author-defined)
      2.  Citations          — DOM lookup, cite-link[href^="#ref-"]
-     3.  Internal pages     — same-origin fetch, title + authors + tags + abstract + stats
+     3.  Internal pages     — same-origin fetch, title + authors + tags + abstract
      4.  Wikipedia          — MediaWiki action API, full lead section
      5.  arXiv              — export.arxiv.org Atom API
      6.  DOI / CrossRef     — api.crossref.org, title/authors/abstract
@@ -595,14 +595,6 @@
                     return a.textContent.trim();
                 }).join(' · ');
 
-                /* Reading stats — word count and reading time from meta block */
-                var wcEl  = doc.querySelector('.meta-word-count');
-                var rtEl  = doc.querySelector('.meta-reading-time');
-                var stats = [
-                    wcEl ? wcEl.textContent.trim() : '',
-                    rtEl ? rtEl.textContent.trim() : ''
-                ].filter(Boolean).join(' · ');
-
                 return store(href,
                     '<div class="popup-internal' + (mono ? ' has-monogram' : '') + '">'
                     + srcHtml('internal', window.ozySite.host)
@@ -612,7 +604,6 @@
                     + '<div class="popup-title">'               + esc(titleEl.textContent.trim()) + '</div>'
                     + (authors ? '<div class="popup-authors">'  + esc(authors)  + '</div>' : '')
                     + (abstract ? '<div class="popup-abstract">' + esc(abstract) + '</div>' : '')
-                    + (stats   ? '<div class="popup-meta">'     + esc(stats)    + '</div>' : '')
                     + '</div>'
                     + '</div>');
             })

@@ -32,7 +32,7 @@ import           Data.Maybe                 (fromMaybe, mapMaybe)
 import           System.Directory           (doesDirectoryExist, listDirectory)
 import           System.FilePath            (takeDirectory, takeExtension, (</>))
 import           Hakyll.Core.Compiler.Internal (compilerTellDependencies)
-import           Utils                      (wordCount, readingTime, escapeHtml, inlinesText, parseBool)
+import           Utils                      (wordCount, escapeHtml, inlinesText, parseBool)
 import           PandocOptions              (poetryReaderOpts, readerOpts, withMath, writerOpts)
 import           Filters                    (applyAll, preprocessSource)
 import           DerivedImages              (tellPairings)
@@ -145,7 +145,8 @@ trackBibliographyInputs bibIdent = do
         forM_ ids $ \i -> void (load i :: Compiler (Item String))
 
 -- | Shared compiler pipeline parameterised on reader options.
---   Saves toc/word-count/reading-time/bibliography snapshots.
+--   Saves toc/word-count/bibliography snapshots (the word count is what
+--   the build page's totals are summed from).
 essayCompilerWith :: ReaderOptions -> Compiler (Item String)
 essayCompilerWith rOpts = do
     cfg <- loadConfig
@@ -213,7 +214,6 @@ essayCompilerWith rOpts = do
     -- Save snapshots keyed to this item's identifier.
     _ <- saveSnapshot "toc"                  (itemSetBody toc                            htmlItem)
     _ <- saveSnapshot "word-count"           (itemSetBody (show (wordCount src))         htmlItem)
-    _ <- saveSnapshot "reading-time"         (itemSetBody (show (readingTime src))       htmlItem)
     _ <- saveSnapshot "bibliography"         (itemSetBody (T.unpack bibHtml)             htmlItem)
     _ <- saveSnapshot "further-reading-refs" (itemSetBody (T.unpack furtherHtml)         htmlItem)
     -- The keys this page shows or lists by name as further reading, for
@@ -308,7 +308,7 @@ compositionCompiler = essayCompiler
 --   source preprocessors and AST filters as other content (so wikilinks,
 --   smallcaps, sidenotes, image @<picture>@ wrapping, etc. all work in
 --   caption / process-note prose), but skips TOC, word-count,
---   reading-time, citations, and further-reading. Visual content has no
+--   citations, and further-reading. Visual content has no
 --   meaningful word count, and the epistemic / bibliography surfaces in
 --   'essayCtx' don't apply here.
 photographyCompiler :: Compiler (Item String)
@@ -343,7 +343,6 @@ pageCompiler :: Compiler (Item String)
 pageCompiler = do
     (src, htmlItem) <- filteredPage
     _ <- saveSnapshot "word-count"   (itemSetBody (show (wordCount src))   htmlItem)
-    _ <- saveSnapshot "reading-time" (itemSetBody (show (readingTime src)) htmlItem)
     return htmlItem
 
 -- | The lighter pipeline the photography, sidecar and page compilers

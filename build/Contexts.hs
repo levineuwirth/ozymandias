@@ -1476,8 +1476,6 @@ essayCtx =
     authorLinksField
     <> affiliationField
     <> snapshotField "toc"          "toc"
-    <> snapshotField "word-count"   "word-count"
-    <> snapshotField "reading-time" "reading-time"
     <> bibliographyField
     <> furtherReadingField
     <> backlinksField
@@ -2432,8 +2430,8 @@ rightsContext =
 --   their fields under the same template variables. Frontmatter wins.
 --
 --   Photography pages do not include the essay context's epistemic,
---   bibliography, backlinks, similar-links, TOC, word-count, or
---   reading-time fields — none of those apply to visual content. See
+--   bibliography, backlinks, similar-links, or TOC fields — none of
+--   those apply to visual content. See
 --   @PHOTOGRAPHY.md@ for the design rationale.
 --
 --   Exposed template variables:
