@@ -4,14 +4,12 @@ import argparse
 import contextlib
 import io
 import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests._helpers import engine_path, load_tool, requires_cabal, script_env, write_site_config
+from tests._helpers import load_tool, requires_cabal, write_site_config
 
 
 import_content = load_tool("import-content.py", register=True)
@@ -199,52 +197,6 @@ class ImportContentTests(unittest.TestCase):
             self.assertFalse((root / "content" / "poetry").exists())
             self.assertEqual(accepted, 0, stderr.getvalue())
             self.assertEqual([p.name for p in (root / "content" / "blog").iterdir()], ["a-poem.md"])
-
-    def test_the_poetry_importer_refuses_a_site_without_the_section(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "sonnets.txt"
-            source.write_text("I\n\nFrom fairest creatures we desire increase,\n"
-                              "That thereby beauty's rose might never die,\n", encoding="utf-8")
-            command = [sys.executable, engine_path("tools/import-poetry.py"), str(source),
-                       "--poet", "A Poet", "--collection", "Sonnets", "--date", "1609"]
-            for sections, status in (([{"dir": "blog", "kind": "Post", "dingbat": None}], 1),
-                                     ([{"dir": "poetry", "kind": "Poem", "dingbat": None}], 0)):
-                with self.subTest(sections=sections):
-                    write_site_config(root, sections=sections)
-                    done = subprocess.run(command, cwd=root, env=script_env(SITE_ROOT=str(root)),
-                                          capture_output=True, text=True, timeout=60)
-                    self.assertEqual(done.returncode, status, done.stdout + done.stderr)
-                    self.assertEqual((root / "content" / "poetry").exists(), status == 0)
-                    if status:
-                        self.assertIn("site.yaml lists no poetry section", done.stderr)
-
-    def test_the_poetry_importer_takes_only_a_slug_and_no_empty_tag(self) -> None:
-        # T12.
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "sonnets.txt"
-            source.write_text("I\n\nFrom fairest creatures we desire increase,\n"
-                              "That thereby beauty's rose might never die,\n", encoding="utf-8")
-            write_site_config(root, sections=[{"dir": "poetry", "kind": "Poem", "dingbat": None}])
-            command = [sys.executable, engine_path("tools/import-poetry.py"), str(source),
-                       "--poet", "A Poet", "--collection", "Sonnets", "--date", "1609"]
-            for slug in ("../x", str(root / "elsewhere"), "Sonnets", "a--b"):
-                with self.subTest(slug=slug):
-                    done = subprocess.run([*command, "--slug", slug], cwd=root, env=script_env(SITE_ROOT=str(root)),
-                                          capture_output=True, text=True, timeout=60)
-                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-                    self.assertIn("is not a slug", done.stderr)
-            self.assertFalse((root / "content").exists())
-            self.assertFalse((root / "elsewhere").exists())
-            self.assertFalse((root / "x").exists())
-            done = subprocess.run([*command, "--slug", "sonnets", "--tags", "poetry, "], cwd=root,
-                                  env=script_env(SITE_ROOT=str(root)), capture_output=True, text=True, timeout=60)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            written = "".join(p.read_text(encoding="utf-8") for p in (root / "content/poetry/sonnets").glob("*.md"))
-            self.assertIn("poetry", written)
-            self.assertNotIn('""', written)
-            self.assertNotIn("- ''", written)
 
     def test_front_matter_is_plain_yaml(self) -> None:
         # T15: yaml.dump wrote a tagged Python object for one.

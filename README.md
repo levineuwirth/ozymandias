@@ -178,8 +178,8 @@ the freshness check hashes it.
   engine or the build writes (`assets`, `data`, `drafts`, `pagefind`,
   `source` and the like; the build names it), nor a page a switch that
   is on generates (`stats`, `build`, `archive`, `bibliography`). The
-  importers (`import-content.py`, `import-poetry.py`) write only into a
-  section the site lists. `music` and `photography`
+  importer (`import-content.py`) writes only into a section the site
+  lists. `music` and `photography`
   are listed with their switches on, and are always at `/music/` and
   `/photography/`. Labels, ornaments and order are the site's. `portals` are the
   home page's tags in order; `nav-primary` the first navigation row;
