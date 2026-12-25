@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import base64
 import html
-import json
 import re
 import tempfile
 import unittest
@@ -45,7 +44,8 @@ from tests._browser import (BROWSERS, SITE, FakeNetwork, check_site, enforcing_c
                             require_playwright, requires_browser, site_server)
 from tests._browser import fake_answer as answer
 from tests.fixture_variants import registry
-from tests.target import SWITCH_OFF, built, requires_switch, route, switch_on
+from tests import target
+from tests.target import SWITCH_OFF, built, requires_switch, switch_on
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
                        "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -281,16 +281,16 @@ class LinkPopups(unittest.TestCase):
         # A site without the code-refs switch has no snapshot to link.
         link, cls.code = code_ref() if switch_on("code-refs") else ("", {})
         def page(providers: str) -> str:
-            return PAGE.format(code_ref=link, essay=route("essay"), providers=providers)
+            return PAGE.format(code_ref=link, essay=target.route("essay"), providers=providers)
 
         listed = page(" ".join(registry()["popups"]["providers"]))
         told_nothing = re.sub(r'<meta name="ozy:(?:popup-providers|epistemic-about)"[^>]*>\n', "", page(""))
         for name, content in (("popups.html", listed), ("popups-wikipedia.html", page("wikipedia")),
                               ("popups-none.html", told_nothing), ("author-alone.html", AUTHOR_ALONE),
-                              ("popups-code.html", CODE_PAGE.format(essay=route("essay")))):
+                              ("popups-code.html", CODE_PAGE.format(essay=target.route("essay")))):
             (tmp / "fixtures" / name).write_text(content, encoding="utf-8")
         cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        essay = built(route("essay")).read_text(encoding="utf-8")
+        essay = built(target.route("essay")).read_text(encoding="utf-8")
         title = re.search(r'<h1 class="page-title"[^>]*>(.*?)</h1>', essay, re.S)
         cls.essay_title = " ".join(html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).split())
         # Whether the essay has a mark of its own: alone at its head, or

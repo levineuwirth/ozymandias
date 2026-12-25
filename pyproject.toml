@@ -61,6 +61,18 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 
+# What tests/test_lint.py holds the tools and tests to, here and in a site:
+# pyflakes (a name that is not defined, an import nothing uses, a loop
+# variable that takes an import's name) and syntax errors. Not a style: no
+# rule here is about how a line looks.
+[tool.ruff.lint]
+select = ["F", "E9"]
+
+[tool.ruff.lint.per-file-ignores]
+# The browser harness's scripts share tools/browser/lib.py by `from lib
+# import *`, which hides undefined names from the check.
+"tools/browser/*.py" = ["F403", "F405"]
+
 # Installable, so that a site's pyproject.toml can name the engine as a
 # path dependency and lock the engine's requirements with its own. The
 # wheel holds nothing: the tools run from engine/tools/, as scripts.

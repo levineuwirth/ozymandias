@@ -36,10 +36,11 @@ from pathlib import Path
 from tests._browser import (BROWSERS, SITE_ROOT, check_site, enforcing_csp, harness_routes,
                             require_playwright, requires_browser, run_harness, site_server)
 from tests._helpers import load_tool
-from tests.target import route, routes, switch_on
+from tests import target
+from tests.target import routes, switch_on
 
 ROUTES = harness_routes()
-NOT_FOUND = route("not-found")   # its own document is meant to 404
+NOT_FOUND = target.route("not-found")   # its own document is meant to 404
 
 # Each browser's routes are split across csp_run.py processes (SHARDS
 # below), all running at once; the whole sweep gets SWEEP_SECONDS.

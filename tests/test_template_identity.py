@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tests._helpers import (CABAL_PROJECT, ENGINE, SITE_ROOT, copy_engine_tree, engine_path, load_tool, requires_cabal,
+from tests._helpers import (CABAL_PROJECT, SITE_ROOT, copy_engine_tree, engine_path, load_tool, requires_cabal,
                             script_env, site_binary, write_site_config)
 
 

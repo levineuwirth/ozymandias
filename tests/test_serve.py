@@ -4,7 +4,6 @@ Run with: ``python3 -m unittest tests.test_serve``."""
 from __future__ import annotations
 
 import http.client
-import os
 import subprocess
 import sys
 import tempfile

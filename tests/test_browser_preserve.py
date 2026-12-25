@@ -6,7 +6,6 @@ tools/browser/preserve.py over a scratch site of one page and one stylesheet
 one rule changed. The real sites' records are the harness's work, not this
 test's; this is that it sees a computed style and the pixels it makes."""
 
-import os
 import json
 import subprocess
 import sys

@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import CABAL_PROJECT, ENGINE, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import CABAL_PROJECT, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary, write_site_config
 
 
 @requires_cabal

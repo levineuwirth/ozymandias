@@ -357,10 +357,10 @@ def check_private_files(site_dir: str, report: Report) -> None:
         dirnames[:] = sorted(d for d in dirnames if d not in PRIVATE_DIR_NAMES)
         for name in sorted(filenames):
             base = strip_sidecar(name)
-            for glob in PRIVATE_FILE_GLOBS:
-                if fnmatch.fnmatch(base, glob) or fnmatch.fnmatch(name, glob):
+            for pattern in PRIVATE_FILE_GLOBS:
+                if fnmatch.fnmatch(base, pattern) or fnmatch.fnmatch(name, pattern):
                     rel = os.path.relpath(os.path.join(dirpath, name), site_dir)
-                    report.error("private-files", f"{rel} (matches {glob})")
+                    report.error("private-files", f"{rel} (matches {pattern})")
                     break
 
 

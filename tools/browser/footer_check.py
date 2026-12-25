@@ -1,4 +1,3 @@
-import sys
 from playwright.sync_api import sync_playwright
 import os
 from lib import REPO, SHOTS, SITE_ROUTES

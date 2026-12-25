@@ -30,7 +30,7 @@ from pathlib import Path
 
 from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
                             requires_browser, site_server)
-from tests.target import requires_switch, switch_on
+from tests.target import requires_switch
 
 STATE = """() => {
     const shelf = document.querySelector('[data-portal-shelf]');

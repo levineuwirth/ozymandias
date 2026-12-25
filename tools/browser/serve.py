@@ -19,7 +19,7 @@
   each request here, since the browser's own view of one doesn't say whether it
   reached the server
 """
-import argparse, json, os, re, sys, threading, time, urllib.parse
+import argparse, json, os, re, threading, time, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ap = argparse.ArgumentParser()

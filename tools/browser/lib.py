@@ -1,4 +1,4 @@
-import json, os, re, sys, time
+import json, os, re, sys
 from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))

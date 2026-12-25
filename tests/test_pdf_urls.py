@@ -6,7 +6,7 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup
-from tests._helpers import CABAL_PROJECT, ENGINE, engine_path, requires_cabal
+from tests._helpers import CABAL_PROJECT, engine_path, requires_cabal
 PATHS = [
     "/papers/result%20final.pdf",
     "/papers/result%2Ffinal.pdf",

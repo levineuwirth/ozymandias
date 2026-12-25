@@ -4,7 +4,6 @@ websites, its notice naming its holder, and the FSF's text as published."""
 from __future__ import annotations
 
 import hashlib
-import re
 import unittest
 
 from tests._helpers import ENGINE, engine_path

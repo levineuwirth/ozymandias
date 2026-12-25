@@ -6,7 +6,6 @@ EngineVersion.hs, build/SourceHash.hs), prints it as `site version`, and
 them holds other sources (plan §3.7). So a stale binary can't build a site
 from a newer engine's templates and scripts, or an older one's."""
 
-import os
 import re
 import shutil
 import subprocess

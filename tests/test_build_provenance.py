@@ -1,5 +1,4 @@
 """Revisions captured before compilation must still describe the output."""
-import os
 import subprocess
 import sys
 import tempfile

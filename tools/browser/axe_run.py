@@ -1,7 +1,7 @@
 """axe-core per route x viewport x theme.
 usage: python axe_run.py <browser> <outname> <themes comma> <viewports comma e.g. 1440x1000,375x812> [--text-size=29] [route ...]
 """
-import sys, json, time
+import sys
 from playwright.sync_api import sync_playwright
 from lib import *
 

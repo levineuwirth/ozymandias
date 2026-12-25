@@ -32,7 +32,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from tests._helpers import SITE_ROOT, engine_path, load_tool
-from tests.target import BASELINES, CSP_CONF, built, config, optional_route, route, routes
+from tests.target import BASELINES, CSP_CONF, built, config, optional_route, routes
 
 HARNESS = engine_path("tools/browser/serve.py").parent
 SITE = SITE_ROOT / "_site"

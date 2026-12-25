@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tests._helpers import CABAL_PROJECT, ENGINE, engine_path, requires_cabal, script_env
+from tests._helpers import CABAL_PROJECT, engine_path, requires_cabal, script_env
 
 
 @requires_cabal

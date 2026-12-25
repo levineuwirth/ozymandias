@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import subprocess
 import unittest
-from pathlib import Path
 
 from tests._helpers import SITE_ROOT, engine_path, requires_cabal, script_env, site_binary
 

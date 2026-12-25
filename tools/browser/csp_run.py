@@ -8,7 +8,7 @@ serve.py on <port>, the site's own CSP in force, and sends no CSP report
 report log. Violations are still recorded, from the page's
 securitypolicyviolation events.
 """
-import sys, json, time, re, os
+import sys, time, re
 from playwright.sync_api import sync_playwright
 from lib import *
 

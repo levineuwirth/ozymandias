@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 import yaml
 
 from tests import target
-from tests._helpers import (CABAL_PROJECT, ENGINE, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary,
+from tests._helpers import (CABAL_PROJECT, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary,
                             write_site_config)
 
 
