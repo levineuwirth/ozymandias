@@ -142,6 +142,19 @@ class TemplateContractTests(unittest.TestCase):
                 self.assertNotIn("</a><a", right)
                 self.assertNotIn("</span><a", right)
 
+    def test_every_page_footer_is_kept_out_of_search(self):
+        """The footer's backlinks quote other pages: indexed, a search for
+        their words found this page. The shared partial said so; the
+        photograph page's own copy, inside data-pagefind-body, did not
+        (audit 2026-12-24, H3-2)."""
+        footers = 0
+        for template in sorted(engine_path("templates").rglob("*.html")):
+            for tag in re.findall(r'<[a-z]+\b[^>]*class="page-meta-footer"[^>]*>', template.read_text(encoding="utf-8")):
+                footers += 1
+                with self.subTest(template=template.name):
+                    self.assertIn('data-pagefind-ignore="all"', tag)
+        self.assertGreaterEqual(footers, 3)
+
     def test_an_override_of_a_template_the_contract_does_not_name_is_reported(self):
         self.override("templates/partials/toc.html", "<nav></nav>\n")
         self.assertEqual(review.hook_problems(self.root, self.binary),
