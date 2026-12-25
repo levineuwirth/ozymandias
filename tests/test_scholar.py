@@ -210,7 +210,17 @@ class ScholarlyPages(unittest.TestCase):
         # noindex: false is no request: a paper keeps its tags, its sitemap
         # entry and no robots meta. noindex: true has the meta and no entry.
         self.write("content/essays/paper.md", PAPER.replace("scholarly: true\n", "scholarly: true\nnoindex: false\n"))
+        # The number is the flag too, as it is for draft: (audit 2026-12-24,
+        # X-5: `noindex: 1` was silently off), and 0 is no request.
+        self.write("content/essays/numbered.md", PLAIN.replace("title: Not a paper", "title: Numbered\nnoindex: 1"))
+        self.write("content/essays/zero.md", PLAIN.replace("title: Not a paper", "title: Zero\nnoindex: 0"))
         site = self.built()
+        numbered = (site / "essays/numbered.html").read_text(encoding="utf-8")
+        self.assertIn('<meta name="robots" content="noindex">', numbered)
+        self.assertNotIn('name="robots"', (site / "essays/zero.html").read_text(encoding="utf-8"))
+        listed = (site / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertNotIn("essays/numbered", listed)
+        self.assertIn("<loc>https://example.org/essays/zero.html</loc>", listed)
         paper = (site / "essays/paper.html").read_text(encoding="utf-8")
         hidden = (site / "essays/hidden.html").read_text(encoding="utf-8")
         sitemap = (site / "sitemap.xml").read_text(encoding="utf-8")

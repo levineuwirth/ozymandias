@@ -45,6 +45,7 @@ module Utils
     , relativizePage
     , boolSpellings
     , parseBool
+    , flagValue
     , metadataFlag
     , canonicalUrlPath
     , isDevBuild
@@ -300,13 +301,22 @@ boolSpellings =
 parseBool :: String -> Maybe Bool
 parseBool v = lookup (map toLower (filter (not . isSpace) v)) boolSpellings
 
--- | A front-matter flag (@noindex:@, @scholarly:@): a YAML boolean, or a
--- string in one of 'boolSpellings'. Anything else, or no key, is off.
+-- | Whether a front-matter value turns a flag on: a YAML boolean, the
+-- number 1, or a string in one of 'boolSpellings'. Anything else is off.
+-- One reading for every flag: @draft: 1@ was on ("Drafts" read the
+-- number) while @noindex: 1@, @scholarly: 1@ and @sequence: 1@ were
+-- silently off, though the string @"1"@ turned each of them on (audit
+-- 2026-12-24, X-5).
+flagValue :: A.Value -> Bool
+flagValue (A.Bool b)   = b
+flagValue (A.Number n) = n == 1
+flagValue (A.String t) = parseBool (T.unpack t) == Just True
+flagValue _            = False
+
+-- | A front-matter flag (@noindex:@, @scholarly:@), read by 'flagValue';
+-- no key is off.
 metadataFlag :: String -> Metadata -> Bool
-metadataFlag key meta = case KM.lookup (Key.fromString key) meta of
-    Just (A.Bool b)   -> b
-    Just (A.String t) -> parseBool (T.unpack t) == Just True
-    _                 -> False
+metadataFlag key meta = maybe False flagValue (KM.lookup (Key.fromString key) meta)
 
 -- | The site's two date spellings: @16 March 2026@ for readers, ISO 8601
 -- for machines and front matter. Pages, feeds and sidecars all format and

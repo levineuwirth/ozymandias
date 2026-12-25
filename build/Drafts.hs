@@ -74,7 +74,7 @@ import           System.FilePath      (dropExtension, makeRelative, normalise,
                                        takeExtension, takeFileName, (</>))
 import           System.IO.Unsafe     (unsafePerformIO)
 import           Hakyll.Core.Provider.Metadata (parsePage)
-import           Utils                (parseBool)
+import           Utils                (flagValue)
 import           Hakyll               (Pattern, Rules, complement, fromFilePath, fromGlob, fromList,
                                        toFilePath, (.&&.), (.||.))
 import           Hakyll.Core.Rules.Internal (RuleSet (..), Rules (..))
@@ -255,17 +255,11 @@ draftFlag fp = do
     return $ case r of
         Left _    -> Nothing
         Right src -> listToMaybe
-            [ photoOf o | o <- frontMatterReadings src, truthy (KM.lookup "draft" o) ]
+            [ photoOf o | o <- frontMatterReadings src, maybe False flagValue (KM.lookup "draft" o) ]
   where
     photoOf o = case KM.lookup "photo" o of
         Just (A.String t) -> Just (T.unpack t)
         _                 -> Nothing
-    truthy (Just (A.Bool b))   = b
-    truthy (Just (A.Number n)) = n == 1
-    -- YAML 1.1 readers (PyYAML, the tests) take yes/on as true; accept the
-    -- same spellings when they arrive here as strings.
-    truthy (Just (A.String t)) = parseBool (T.unpack t) == Just True
-    truthy _                   = False
 
 -- | The front matter as Hakyll reads it ('parsePage': what the build will
 -- see), and as 'frontMatter' reads it. A draft flag in either withholds
