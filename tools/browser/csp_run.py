@@ -258,8 +258,13 @@ def score_probe(page):
         page.wait_for_timeout(3500)
         out['audio'] = page.evaluate("""(() => { const p = document.querySelector('.score-follow-play');
             return {pressed: p && p.getAttribute('aria-pressed'), label: p && p.getAttribute('aria-label'),
-              time: (document.querySelector('.score-follow-time')||{}).textContent || null}; })()""")
-        btn.click()
+              time: (document.querySelector('.score-follow-time')||{}).textContent || null,
+              failed: p && p.disabled ? p.title : null}; })()""")
+        # The reader disables the button when the audio element reports an
+        # error (a headless Firefox with no usable sound output does, though
+        # the file loaded): a click on it would only wait out its timeout.
+        if not out['audio']['failed']:
+            btn.click()
     except Exception as e:
         out['audio_err'] = str(e)[:200]
     folio = "(document.getElementById('score-folio') || {}).textContent || null"

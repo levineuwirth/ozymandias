@@ -248,6 +248,13 @@ class CspSweep(unittest.TestCase):
                     score = got[route]["score"]
                     self.assertNotIn("audio_err", score)
                     self.assertEqual(score["audio"]["pressed"], "true", score["audio"])
+                    # Chromium is held to playing, as test_browser_score
+                    # holds it. A headless Firefox may have no sound output
+                    # (media error 3, OnMediaSinkAudioError, on a machine
+                    # whose sound server it cannot use): the reader then
+                    # says so on the button, which is its right answer.
+                    if browser != "firefox":
+                        self.assertIsNone(score["audio"]["failed"], score["audio"])
                     self.assertNotIn("next_err", score)
                     before, after = (re.fullmatch(r"(\d+) / (\d+)", score[k] or "")
                                      for k in ("before_next", "after_next"))
