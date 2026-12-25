@@ -149,6 +149,26 @@ class OneRuleForOneItem(unittest.TestCase):
                 else:
                     self.assertEqual(drafts, {})
 
+    def test_what_the_build_reads_beside_a_flat_page_is_not_published(self):
+        """A sidecar or a bibliography directly in a section's root has the
+        rule its like has a level down: the globs were written `**/*.x`,
+        which needs a directory, so content/essays/plate.dims.yaml was
+        published as an asset and static/plate.dims.yaml as a static file
+        (audit 2026-12-24, H1-3)."""
+        for environment in ("build", "dev"):
+            with self.subTest(environment=environment):
+                routed = self.routes(environment)
+                for source in ("content/essays/plate.dims.yaml", "content/essays/long/plate.dims.yaml",
+                               "static/plate.dims.yaml", "static/photo.exif.yaml", "static/photo.palette.yaml",
+                               "static/images/plate.dims.yaml"):
+                    self.assertNotIn(source, routed)
+                # A bibliography beside an essay is published where it is.
+                self.assertEqual(routed.get("content/essays/refs.bib"), ["essays/refs.bib"])
+                self.assertEqual(routed.get("content/essays/long/refs.bib"), ["essays/long/refs.bib"])
+                if environment == "dev":
+                    self.assertNotIn("content/drafts/essays/plate.dims.yaml", routed)
+                    self.assertEqual(routed.get("content/drafts/essays/refs.bib"), ["drafts/essays/refs.bib"])
+
     def test_the_check_is_the_build_s(self):
         # What this module relies on: the dry run refuses what a build
         # refuses. A feed at sitemap.xml is two rules for one item.

@@ -369,13 +369,13 @@ rules = do
         -- are copied only with its switch on, and otherwise are its to claim.
         essayAssets = "content/essays/**"
                       .&&. complement P.essayPattern
-                      .&&. complement "content/essays/**/*.dims.yaml"
+                      .&&. complement P.essayImageDimensions
                       .&&. complement colocatedBibs
         -- A bibliography beside its essay (named by its front matter's
         -- bibliography:), a draft's too in a dev build.
         colocatedBibs
-            | isDev     = "content/essays/**/*.bib" .||. "content/drafts/essays/**/*.bib"
-            | otherwise = "content/essays/**/*.bib"
+            | isDev     = P.essayBibliographies .||. P.draftEssayBibliographies
+            | otherwise = P.essayBibliographies
         musicAssets
             | musicOn   = foldr1 (.||.) [ fromGlob ("content/music/**/*." ++ ext)
                                         | ext <- ["svg", "mp3", "pdf", "webp", "json"] ]
@@ -667,7 +667,7 @@ rules = do
                  | otherwise          = fromList []
     figureDep <- makePatternDependency $ withheldAssetsOut
                      (     "content/essays/**/figures/**"
-                      .||. "content/essays/**/*.dims.yaml"
+                      .||. P.essayImageDimensions
                       -- Essays embed site-wide images from /images/; their
                       -- dimension sidecars live under either static/ root and are read by
                       -- the same filter (B11).
@@ -675,7 +675,7 @@ rules = do
                       .||. vizTheme
                       .||. (if isDev
                               then "content/drafts/essays/**/figures/**"
-                                   .||. "content/drafts/essays/**/*.dims.yaml"
+                                   .||. P.draftEssayImageDimensions
                               else fromList []))
     match vizTheme $ compile getResourceLBS
 
@@ -711,9 +711,9 @@ rules = do
     --
     -- Compiling with no route registers them as tracked inputs and writes
     -- nothing.
-    match "content/essays/**/*.dims.yaml" $ compile getResourceLBS
+    match P.essayImageDimensions $ compile getResourceLBS
     when isDev $
-        match "content/drafts/essays/**/*.dims.yaml" $ compile getResourceLBS
+        match P.draftEssayImageDimensions $ compile getResourceLBS
 
     -- Monograms: the same blind spot. Marks.hs inlines them inside
     -- 'unsafeCompiler' and records a dependency on each candidate path,
@@ -751,7 +751,7 @@ rules = do
     when isDev $ match ("content/drafts/essays/**"
                         .&&. complement "content/drafts/essays/*.md"
                         .&&. complement "content/drafts/essays/*/index.md"
-                        .&&. complement "content/drafts/essays/**/*.dims.yaml"
+                        .&&. complement P.draftEssayImageDimensions
                         .&&. complement colocatedBibs) $ do
         route fileRoute
         compile copyFileCompiler
@@ -1250,7 +1250,7 @@ rules = do
     --   A withheld draft's is left out: these are listed while the rules
     --   run, before 'Drafts.withoutUnpublished' takes its rules away, and
     --   a keyword page reads every entry of every file read here.
-    colocatedBibIds <- getMatches (withheldAssetsOut "content/essays/**/*.bib")
+    colocatedBibIds <- getMatches (withheldAssetsOut P.essayBibliographies)
     bibFilePaths <- preprocess $ do
         hasData <- doesDirectoryExist "data"
         files   <- if hasData then listDirectory "data" else return []
@@ -1265,12 +1265,7 @@ rules = do
     let bibKwMap :: Map String [String]
         bibKwMap = invertKeywordsBib bibExtrasAll
 
-    writingIds <- getMatches $ (P.essayPattern
-                            .||. P.blogPattern
-                            .||. P.fictionPattern
-                            .||. P.poetryPattern
-                            .||. P.musicPattern)
-                          .&&. hasNoVersion
+    writingIds <- getMatches (P.keywordWritings cfg)
 
     writingKwPairs <- forM writingIds $ \ident -> do
         meta <- getMetadata ident
@@ -1310,7 +1305,7 @@ rules = do
     let trackBibInputs :: Compiler ()
         trackBibInputs = void
             (loadAll ((("data/*.bib" .||. cslStyles) .&&. hasNoVersion)
-                      .||. withheldAssetsOut "content/essays/**/*.bib")
+                      .||. withheldAssetsOut P.essayBibliographies)
                 :: Compiler [Item String])
 
     -- The index and the keyword pages: only with the bibliography-index

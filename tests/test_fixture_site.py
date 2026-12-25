@@ -440,6 +440,40 @@ class FixtureBuilds(unittest.TestCase):
         self.assertIn('<div id="ref-probe2026" class="csl-entry"',
                       (site / "_site/essays/capabilities/index.html").read_text(encoding="utf-8"))
 
+    def test_a_flat_essay_s_own_bibliography_builds_too(self):
+        # The same, for content/essays/<name>.md with <name>.bib beside it:
+        # the rule's glob needed a directory level, so that .bib was still
+        # a copied file, the essay failed, and /bibliography/ never read
+        # it (audit 2026-12-24, H1-3).
+        bib = ("@article{flat2026,\n  author = {Example, Author},\n"
+               "  title = {A Work Cited Beside a Flat Essay},\n  journal = {Probe},\n  year = {2026},\n"
+               "  keywords = {Flat Topic}\n}\n")
+        page = ("---\ntitle: Flat and cited\ndate: 2026-03-27\ntags: [notes]\n"
+                "bibliography: content/essays/flat-cited.bib\n---\n\nAs one work says [@flat2026].\n")
+        site = self.rebuilt("flat-bibliography", lambda c: c,
+                            {"content/essays/flat-cited.bib": bib, "content/essays/flat-cited.md": page,
+                             "content/essays/plate.png.dims.yaml": "width: 10\nheight: 10\n"})
+        out = site / "_site"
+        self.assertEqual((out / "essays/flat-cited.bib").read_text(encoding="utf-8"), bib)
+        self.assertIn('<div id="ref-flat2026" class="csl-entry"',
+                      (out / "essays/flat-cited.html").read_text(encoding="utf-8"))
+        self.assertTrue((out / "bibliography/flat-topic/index.html").is_file())
+        self.assertFalse((out / "essays/plate.png.dims.yaml").exists())
+
+    def test_a_composition_s_keywords_wait_for_the_music_switch(self):
+        # A composition with keywords: on a site with music off it has no
+        # page, and the keyword pages, which listed it from the disk and
+        # then loaded it, stopped the build (audit 2026-12-24, H1-2).
+        piece = "content/music/a-piece/index.md"
+        page = (FIXTURE / piece).read_text(encoding="utf-8").replace("---\n", "---\nkeywords: [Sounding Topic]\n", 1)
+        off = lambda config: fixture_variants.switched(config, fixture_variants.settle(
+            dict(config["switches"], music=False), fixture_variants.registry()))
+        site = self.rebuilt("music-off-keywords", off, {piece: page})
+        self.assertFalse((site / "_site/bibliography/sounding-topic").exists())
+        self.assertFalse((site / "_site/music/a-piece/index.html").exists())
+        site = self.rebuilt("music-on-keywords", lambda c: c, {piece: page})
+        self.assertIn("A Short Piece", (site / "_site/bibliography/sounding-topic/index.html").read_text(encoding="utf-8"))
+
     def test_bibliography_heading_order_uses_the_same_sort_as_entries(self):
         bib = "data/bibliography.bib"
         essay = "content/essays/capabilities/index.md"

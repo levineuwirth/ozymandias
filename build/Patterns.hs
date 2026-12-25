@@ -29,6 +29,9 @@ module Patterns
     , allContent         -- everything that backlinks should index
     , authorIndexable    -- everything that should appear on /authors/{slug}/
     , tagIndexable       -- everything that should appear on /<tag>/
+    , keywordWritings    -- the writings a keyword page lists
+    , essayBibliographies, draftEssayBibliographies
+    , essayImageDimensions, draftEssayImageDimensions
     ) where
 
 import Hakyll
@@ -96,6 +99,22 @@ blogImages = published $
 --   "Filters.Images" reads while a page is compiled: inputs, not published.
 blogImageDimensions :: Pattern
 blogImageDimensions = published "content/blog/**.dims.yaml"
+
+-- | What sits beside essays and is read by the build: a bibliography an
+--   essay's front matter names, and the dimension sidecars of its images
+--   (tools/extract-dimensions.py). Written @**.bib@, not @**/*.bib@:
+--   Hakyll's @**/*@ needs a directory level, so the second form missed the
+--   files beside a flat essay (content/essays/foo.bib). Such a .bib was
+--   copied as a file, the essay's compiler then loaded it as text and
+--   failed, and /bibliography/ never read it; such a sidecar was published
+--   and not tracked (audit 2026-12-24, H1-3).
+essayBibliographies, draftEssayBibliographies :: Pattern
+essayBibliographies      = "content/essays/**.bib"
+draftEssayBibliographies = "content/drafts/essays/**.bib"
+
+essayImageDimensions, draftEssayImageDimensions :: Pattern
+essayImageDimensions      = "content/essays/**.dims.yaml"
+draftEssayImageDimensions = "content/drafts/essays/**.dims.yaml"
 
 -- | All poetry: flat poems plus collection poems, excluding collection
 -- index pages (which are landing pages, not poems).
@@ -227,6 +246,18 @@ authorIndexable = (essayPattern .||. blogPattern) .&&. hasNoVersion
 --   site.yaml's standalone pages are filed too: a tag on one (the About
 --   page's @meta@) puts it on that tag's page beside the essays. Until
 --   November 2026 such a tag was read by nothing.
+-- | The writings a keyword page (@/bibliography/<keyword>/@) lists: the
+--   dated sections, and compositions only with the music switch on. The
+--   keyword pages list these while the rules run, when every file on disk
+--   matches, and then load each: a composition with @keywords:@ on a site
+--   with music off has no rule, and that load stopped the build (audit
+--   2026-12-24, H1-2).
+keywordWritings :: SiteConfig -> Pattern
+keywordWritings cfg =
+    (essayPattern .||. blogPattern .||. fictionPattern .||. poetryPattern
+     .||. (if switchOn cfg "music" then musicPattern else fromList []))
+    .&&. hasNoVersion
+
 tagIndexable :: SiteConfig -> Pattern
 tagIndexable cfg =
     ((if switchOn cfg "photography" then essayPattern .||. allPhotoEntries else essayPattern)

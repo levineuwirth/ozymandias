@@ -411,9 +411,9 @@ staticRules twins withheld on themes = do
     -- compile time and have no role in the deployed site.
     match (   served "static/**"
         .&&. complement (inBoth "static/js/**" .||. inBoth "static/css/**")
-        .&&. complement (inBoth "static/**/*.dims.yaml")
-        .&&. complement (inBoth "static/**/*.exif.yaml")
-        .&&. complement (inBoth "static/**/*.palette.yaml")
+        .&&. complement (inBoth "static/**.dims.yaml")
+        .&&. complement (inBoth "static/**.exif.yaml")
+        .&&. complement (inBoth "static/**.palette.yaml")
         ) $ do
         route   $ fromEngine (stripPrefixRoute "static/")
         compile copyFileCompiler
@@ -588,4 +588,4 @@ assetsField = field "assets" $ \_ -> do
 -- | Dimension inputs read outside Hakyll by Filters.Images. Both roots
 -- are tracked, including new sidecars and site overrides.
 staticImageDimensions :: Pattern
-staticImageDimensions = "static/**/*.dims.yaml" .||. "engine/static/**/*.dims.yaml"
+staticImageDimensions = "static/**.dims.yaml" .||. "engine/static/**.dims.yaml"
