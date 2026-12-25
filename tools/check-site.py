@@ -894,7 +894,10 @@ def check_webp_shown(site_dir: str, html_files: list[tuple[str, str]],
         return found
 
     for full, rel in html_files:
-        text = read_text(full)
+        # As the other scans read a page: an <img> in a comment, or in a
+        # script's text, is no image a reader is shown (T09 reached three
+        # of the four scans; audit 2026-12-24, P2-5).
+        text = NON_MARKUP_RE.sub("", read_text(full))
         missed = []
         for picture in PICTURE_RE.findall(text):
             if not WEBP_SOURCE_RE.search(picture):

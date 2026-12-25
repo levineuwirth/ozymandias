@@ -208,6 +208,22 @@ class CheckSiteTestCase(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("photos/index.html", output)
 
+    def test_an_image_in_a_comment_or_a_script_is_not_shown(self):
+        # Comments and script text are not markup: the other scans leave
+        # them out, and this one read them (audit 2026-12-24, P2-5).
+        self.site.write("photos/a.jpg", "jpeg")
+        self.site.write("photos/a.webp", "webp")
+        self.site.write("photos/index.html",
+                        '<!-- was: <img src="a.jpg" alt="a"> -->'
+                        '<script>var was = \'<img src="a.jpg" alt="a">\';</script>'
+                        '<picture><source srcset="a.webp" type="image/webp"><img src="a.jpg" alt="a"></picture>')
+        _, output = self.run_gate("--require-webp")
+        self.assertNotIn("photos/index.html", output)
+        # And the same image outside them is still seen.
+        self.site.write("photos/index.html", '<!-- kept --><img src="a.jpg" alt="a">')
+        _, output = self.run_gate("--require-webp")
+        self.assertIn("photos/index.html: 1 image(s) shown without", output)
+
     def test_a_picture_with_no_webp_source_is_still_bare(self):
         # The form M01 took: the photography templates write a <picture>
         # around every image, with no <source> when the record has no pair.
