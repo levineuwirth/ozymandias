@@ -60,10 +60,12 @@ module DerivedImages
     , pairedFor
     , asksAbout
     , pairedWithC
+    , watchPairings
     , tellPairings
     , refreshPairingStates
     , watchPairingStates
     , pairingStates
+    , recordVersion
     ) where
 
 import           Control.Concurrent    (ThreadId, threadDelay)
@@ -200,9 +202,24 @@ tellPairings key = do
 --   may have changed.
 pairedWithC :: FilePath -> FilePath -> Compiler Bool
 pairedWithC image output = do
-    output' <- unsafeCompiler (asRecorded output)
-    dependOn [stateFileOf output']
+    watchPairings output
     unsafeCompiler (pairedWith image output)
+
+-- | Build this item again when what is paired where @file@ is changes.
+--
+--   'pairedWithC' says as much, but Hakyll keeps a dependency only from a
+--   computation that succeeds: a template's @$if(field)$@ runs the field
+--   in a try, and a field that asks and then answers 'noResult' loses
+--   what it told. A photograph's page with no file paired at all (an
+--   unreadable record, or a photograph whose variants are not recorded
+--   yet) therefore kept no dependency, and stayed as it was when the
+--   record was put right, until a clean build. A field that cannot fail
+--   on such a page ('Contexts.photographyCtx': @photo-url@) calls this
+--   for the photograph's own directory, where its variants are.
+watchPairings :: FilePath -> Compiler ()
+watchPairings file = do
+    file' <- unsafeCompiler (asRecorded file)
+    dependOn [stateFileOf file']
 
 -- | A dependency on state files, there or not: one that appears or goes
 --   changes the set the pattern matches, which puts the page out of date
@@ -604,38 +621,65 @@ digestOf path = do
 
 -- | A record's outputs. One that is not there says nothing was made; one
 --   that cannot be read pairs nothing, and says so once.
+--
+--   Read as the tools read it (tools/derived_images.py, @Tree.load@): a
+--   record of another 'recordVersion', or with an entry that lacks its
+--   producer, source or digest, is not read at all. This reader never
+--   looked at the version and passed over such an entry, so a record the
+--   tools all stopped on still decided which images pages showed (audit
+--   2026-12-24, H2-1).
 readMade :: FilePath -> IO (Map.Map FilePath Made)
 readMade path = readJson path $ \value -> case value of
-    A.Object top | Just (A.Object outputs) <- KM.lookup "outputs" top ->
-        Just (Map.fromList
-            [ (K.toString key, Made (T.unpack source) (T.unpack digest) sourceDigest sourceStamp)
-            | (key, A.Object fields) <- KM.toList outputs
-            , Just (A.String source) <- [KM.lookup "source" fields]
-            , Just (A.String digest) <- [KM.lookup "digest" fields]
-            , let sourceDigest = case KM.lookup "source-digest" fields of
-                      Just (A.String d) -> Just (T.unpack d)
-                      _                 -> Nothing
-                  sourceStamp = case KM.lookup "source-stamp" fields of
-                      Just (A.Array pair) | [A.Number time, A.Number size] <- V.toList pair ->
-                          (,) <$> whole time <*> whole size
-                      _ -> Nothing ])
-    _ -> Nothing
+    A.Object top
+        | KM.null top -> Right Map.empty
+        | KM.lookup "version" top /= Just (A.Number (fromIntegral recordVersion)) ->
+            Left ("is not version " ++ show recordVersion ++ ", the one this build reads")
+        | otherwise -> case KM.lookup "outputs" top of
+            Nothing                 -> Right Map.empty
+            Just (A.Object outputs) ->
+                maybe (Left "has an output without its producer, source and digest")
+                      (Right . Map.fromList) (mapM entry (KM.toList outputs))
+            Just _                  -> Left "has outputs that are not a table"
+    _ -> Left "is not a table"
   where
+    entry (key, A.Object fields)
+        | Just (A.String _)      <- KM.lookup "producer" fields
+        , Just (A.String source) <- KM.lookup "source" fields
+        , Just (A.String digest) <- KM.lookup "digest" fields
+        = Just (K.toString key, Made (T.unpack source) (T.unpack digest) sourceDigest sourceStamp)
+      where
+        sourceDigest = case KM.lookup "source-digest" fields of
+            Just (A.String d) -> Just (T.unpack d)
+            _                 -> Nothing
+        sourceStamp = case KM.lookup "source-stamp" fields of
+            Just (A.Array pair) | [A.Number time, A.Number size] <- V.toList pair ->
+                (,) <$> whole time <*> whole size
+            _ -> Nothing
+    entry _ = Nothing
     whole n = toInteger <$> (Sci.toBoundedInteger n :: Maybe Int64)
+
+-- | The ownership record's format, which the tools write and check as
+--   @VERSION@ (tools/derived_images.py). @site shared-rules@ prints it,
+--   and tests/test_derived_pairing.py holds the two to one number.
+recordVersion :: Int
+recordVersion = 1
 
 readDeclared :: FilePath -> IO (Map.Map FilePath FilePath)
 readDeclared path = readJson path $ \value -> case value of
-    A.Object top -> Just (Map.fromList
+    A.Object top -> Right (Map.fromList
         [ (K.toString key, T.unpack image) | (key, A.String image) <- KM.toList top ])
-    _ -> Nothing
+    _ -> Left "is not a table"
 
-readJson :: FilePath -> (A.Value -> Maybe (Map.Map FilePath a)) -> IO (Map.Map FilePath a)
+readJson :: FilePath -> (A.Value -> Either String (Map.Map FilePath a)) -> IO (Map.Map FilePath a)
 readJson path parse = do
     there <- doesFileExist path
     if not there then pure Map.empty else do
         read' <- try (BS.readFile path) :: IO (Either IOException BS.ByteString)
-        case read' >>= maybe (Left (userError "not as expected")) Right . (>>= parse) . A.decodeStrict of
+        let found = case read' of
+                Left _      -> Left "cannot be read"
+                Right bytes -> maybe (Left "is not JSON") parse (A.decodeStrict bytes)
+        case found of
             Right made -> pure made
-            Left _     -> do
-                hPutStrLn stderr (path ++ ": cannot be read as it should be; no image is shown with a file it names")
+            Left why   -> do
+                hPutStrLn stderr (path ++ ": " ++ why ++ "; no image is shown with a file it names")
                 pure Map.empty

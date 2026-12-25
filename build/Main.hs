@@ -27,7 +27,7 @@ import BibExtras             (BibExtra (..), parseBibExtras)
 import ArchiveIndex          (normalizeUrl, trackingParams)
 import Marks                 (epistemicVocabulary)
 import PageScan              (pageLinks, publishedPages)
-import DerivedImages         (refreshPairingStates, watchPairingStates)
+import DerivedImages         (recordVersion, refreshPairingStates, watchPairingStates)
 import ItemDependencies      (dependenciesOnce, keptDependencies)
 import qualified Data.Text    as T
 import qualified Data.Text.IO as TIO
@@ -247,6 +247,7 @@ sharedRules cfg = Map.fromList
     , ("section-owned-tags",   Aeson.toJSON (sectionOwnedTopLevelTags cfg))
     , ("directory-slugs",      Aeson.toJSON (directoryRouteSlugs cfg))
     , ("photo-variant-widths", Aeson.toJSON photoVariantWidths)
+    , ("derived-record-version", Aeson.toJSON recordVersion)
     , ("archive-tracking-params", Aeson.toJSON trackingParams)
     , ("boolean-spellings",    Aeson.toJSON (Map.fromList
           [ (name, [s | (s, b') <- boolSpellings, b' == b])

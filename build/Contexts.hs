@@ -100,7 +100,7 @@ import Themes       (themeContext)
 import Config       (SiteConfig (..), loadConfig, tagDisplayName, identityOver, navigationContext, seasonContext, readerSettingContext,
                      scriptContext, switchContext, bundleContext, switchOn)
 import PandocOptions (withMath)
-import           DerivedImages (pairedWithC)
+import           DerivedImages (pairedWithC, watchPairings)
 import Utils        (authorUrl, canonicalUrlPath, confidencePercent, escapeHtml, formatIso, formatWriterly, isoDate, isProvedConfidence, itemAuthors, itemCredit, keywordSlug, metadataFlag, metadataKeywords, parseIsoDate, trim, trustScore, writerlyDate)
 
 -- ---------------------------------------------------------------------------
@@ -2543,7 +2543,15 @@ photographyCtx =
     photoUrlField = field "photo-url" $ \item -> do
         mPaths <- photoAssetPaths item
         case mPaths of
-            Just (_, urlDir, photo) -> return (urlDir ++ "/" ++ photo)
+            Just (dir, urlDir, photo) -> do
+                -- The fields below ask which variants are this
+                -- photograph's and answer 'noResult' when none is: what
+                -- they told Hakyll is lost with that answer. This field
+                -- is on every page that shows the photograph and does
+                -- not fail, so the page is built again when the pairings
+                -- of its directory change ('DerivedImages.watchPairings').
+                watchPairings (dir </> photo)
+                return (urlDir ++ "/" ++ photo)
             Nothing -> noResult "no co-located photo (flat single, or photo: key absent)"
 
     -- WebP companion URL, mirroring 'photoUrlField'. Returns 'noResult'

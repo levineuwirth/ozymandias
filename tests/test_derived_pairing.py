@@ -22,6 +22,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,58 @@ class PhotographPairings(unittest.TestCase):
         self.run_site("build")
         self.assertEqual(self.thumbs()["Two"], "two.w480.jpg")
         self.assertEqual(self.updated(self.run_site("build")), set())
+
+    def test_a_record_the_tools_would_refuse_pairs_nothing(self):
+        """The tools stop on a record of another version, or with an entry
+        that lacks its producer, source or digest (Tree.load). The build
+        read both as it reads a good one, so a version 2 record would have
+        decided which images pages showed while no tool would touch it
+        (audit 2026-12-24, H2-1). It pairs nothing now, and says why."""
+        record = self.site / "data/derived-images.json"
+        good = json.loads(record.read_text(encoding="utf-8"))
+        self.run_site("build")
+        self.assertIn("one.w480.webp 480w", self.page("one"))
+        landing = self.site / "_site/photography/fixture-series/index.html"
+        shown = landing.read_text(encoding="utf-8").count("one.w480")
+
+        newer = dict(good, version=good["version"] + 1)
+        broken = json.loads(json.dumps(good))
+        del broken["outputs"][f"{SERIES}/one.w480.webp"]["producer"]
+        for name, document, said in (("another version", newer, "is not version 1"),
+                                     ("an entry without its producer", broken, "has an output without its producer")):
+            with self.subTest(record=name):
+                record.write_text(json.dumps(document), encoding="utf-8")
+                log = self.run_site("build")
+                self.assertIn(f"derived-images.json: {said}", log)
+                self.assertNotIn("one.w480", self.page("one"))
+                self.assertEqual(self.thumbs()["One"], "one.jpg")
+                # And the tools do stop on it.
+                tool = subprocess.run(
+                    [sys.executable, "-c", "import sys, pathlib; sys.path.insert(0, sys.argv[1]); "
+                     "import derived_images as d; d.Tree(pathlib.Path(sys.argv[2]))",
+                     str(ENGINE / "tools"), str(self.site)], env=self.env, capture_output=True, text=True)
+                self.assertNotEqual(tool.returncode, 0)
+                self.assertIn("RecordError", tool.stderr)
+        # Put right, the pages that had nothing paired are built again. A
+        # field that asks and answers "none" tells Hakyll nothing (its
+        # dependency is lost with the answer), so such a page kept none,
+        # and stayed without its variants until a clean build.
+        record.write_text(json.dumps(good), encoding="utf-8")
+        self.assertIn(f"{SERIES}/one.md", self.updated(self.run_site("build")))
+        self.assertIn("one.w480.webp 480w", self.page("one"))
+        self.assertIn("one.w480.jpg 480w", self.page("one"))
+        self.assertEqual(self.thumbs()["One"], "one.w480.webp")
+        self.assertEqual(landing.read_text(encoding="utf-8").count("one.w480"), shown)
+        self.assertEqual(self.updated(self.run_site("build")), set())
+
+    def test_the_build_and_the_tools_read_one_version(self):
+        done = subprocess.run([str(site_binary()), "shared-rules"], cwd=self.site, env=self.env,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        tool = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                               "import derived_images; print(derived_images.VERSION)", str(ENGINE / "tools")],
+                              env=self.env, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(done.stdout)["derived-record-version"], int(tool.stdout))
 
 
 if __name__ == "__main__":
