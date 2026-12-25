@@ -28,6 +28,7 @@ import ArchiveIndex          (normalizeUrl, trackingParams)
 import Marks                 (epistemicVocabulary)
 import PageScan              (pageLinks, publishedPages)
 import DerivedImages         (refreshPairingStates, watchPairingStates)
+import ItemDependencies      (dependenciesOnce, keptDependencies)
 import qualified Data.Text    as T
 import qualified Data.Text.IO as TIO
 import Sections              (reservedSectionDirs, sectionOwnedTopLevelTags, directoryRouteSlugs)
@@ -94,10 +95,12 @@ writeBuildStamp = do
 -- and their files, by the site's switches (EngineFiles.cssBundles), and @site
 -- script-modules@ the modules each script is served with (EngineFiles.scriptModules); @site
 -- themes@ the site's themes, as its stylesheets declare them ("Themes"), and @site
--- dingbats@ its ornaments. A build refuses to run with other sources under
--- engine/ than those ('checkSources'), when two items share an output
--- path, or when site.yaml links a page of a switch it has off that nothing
--- else builds ('withCheckedRoutes').
+-- dingbats@ its ornaments; @site list-dependencies@ each item and each
+-- dependency the last build kept for it, tab-separated ("ItemDependencies").
+-- A build refuses to run with other sources under engine/ than those
+-- ('checkSources'), when two items share an output path, or when site.yaml
+-- links a page of a switch it has off that nothing else builds
+-- ('withCheckedRoutes').
 main :: IO ()
 main = do
     args <- getArgs
@@ -135,6 +138,10 @@ main = do
             dev <- isDevBuild
             routed <- siteRoutes (siteConfigurationFor dev) (withoutUnpublished currentUnpublished rules)
             mapM_ (\(path, ident) -> putStrLn (path ++ "\t" ++ toFilePath ident)) routed
+        ["list-dependencies"] -> do
+            dev <- isDevBuild
+            kept <- keptDependencies (storeDirectory (siteConfigurationFor dev))
+            mapM_ putStrLn [ show item ++ "\t" ++ show d | (item, ds) <- kept, d <- ds ]
         ["expand-tags"] -> do
             cfg <- readSiteConfig
             -- No tag gets a page without the tag-pages switch.
@@ -195,7 +202,8 @@ main = do
             cfg <- readSiteConfig
             hakyllWithArgs conf options
                 (when recording (preprocess (recordCache compiledSourceHash store))
-                    >> withCheckedRoutes (siteSwitchedLinks cfg) (withoutUnpublished currentUnpublished rules))
+                    >> withCheckedRoutes (siteSwitchedLinks cfg)
+                        (dependenciesOnce (withoutUnpublished currentUnpublished rules)))
 
 -- | What a Hakyll command does with the site's pages.
 data Running = NoBuild | OneBuild | Watching deriving Eq
