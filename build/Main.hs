@@ -39,7 +39,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set    as Set
 import Data.List             (intercalate)
 import Data.Maybe            (fromMaybe)
-import Utils                 (boolSpellings, isDevBuild, outputDirFor, stripHtmlComments)
+import Utils                 (boolSpellings, isDevBuild, outputDirFor, stripHtmlComments, titleSlug)
 import FooterData            (writeFooterData)
 import RouteCheck            (siteRoutes, siteRulesValue, withCheckedRoutes)
 import Tags                  (buildAllTags, pagedTags)
@@ -124,6 +124,9 @@ main = do
         ["shared-rules"] -> readSiteConfig >>= LBS.putStrLn . Aeson.encode . sharedRules
         ["private-paths"] -> getContents >>= mapM_ putStrLn . filter refusedPath . lines
         ["normalize-url"] -> TIO.getContents >>= mapM_ (TIO.putStrLn . normalizeUrl) . T.lines
+        -- A title a line, its slug a line: tests/test_slugs.py holds the
+        -- tools' rule to this one.
+        ["slugify"] -> getContents >>= mapM_ (putStrLn . titleSlug) . lines
         ["list-links", root] -> do
             cfg <- readSiteConfig
             urls <- concat <$> (publishedPages root >>= mapM (pageLinks cfg))

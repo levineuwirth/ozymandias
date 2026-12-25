@@ -48,6 +48,7 @@ module Utils
     , flagValue
     , metadataFlag
     , canonicalUrlPath
+    , titleSlug
     , isDevBuild
     , outputDirFor
     , cacheDirFor
@@ -56,7 +57,7 @@ module Utils
     ) where
 
 import           Data.Char (isAlphaNum, isSpace, toLower)
-import           Data.List (dropWhileEnd, isPrefixOf, isSuffixOf, sort, stripPrefix)
+import           Data.List (dropWhileEnd, intercalate, isPrefixOf, isSuffixOf, sort, stripPrefix)
 import           Data.Maybe (fromMaybe)
 import           Data.Time.Calendar (Day)
 import qualified Data.Text as T
@@ -285,6 +286,24 @@ exposureISO :: String -> Maybe Int
 exposureISO s = case dropWhile (/= "ISO") (words s) of
     (_ : v : _) -> readMaybe v
     _           -> Nothing
+
+-- | A title's slug, as a wikilink's address and an imported page's file
+--   name are made: lowercase; an apostrophe dropped, so a possessive keeps
+--   its word (@"Rilke's Elegies"@ is @rilkes-elegies@); every other run of
+--   what is neither a letter nor a digit one hyphen (@"foo–bar"@ is
+--   @foo-bar@, @"A - B"@ is @a-b@, @"end."@ is @end@).
+--
+--   tools/sitelib.py's @slugify@ is the same rule, and tests/test_slugs.py
+--   holds the two to one table through @site slugify@. They were two
+--   rules: this side broke at every punctuation mark and kept a hyphen as
+--   written (@rilke-s-elegies@, @a---b@), the tools dropped every mark
+--   (@foobar@), each tested alone (audit 2026-12-24, X-4).
+titleSlug :: String -> String
+titleSlug = intercalate "-" . words . map letter . filter (`notElem` apostrophes)
+  where
+    letter c | isAlphaNum c = toLower c
+             | otherwise    = ' '
+    apostrophes = "'\x2019\x2018\x02BC" :: String
 
 -- | The spellings a front-matter boolean may take, as YAML 1.1 readers
 -- (PyYAML, the tests) take them, compared without case or whitespace.

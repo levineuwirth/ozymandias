@@ -8,8 +8,9 @@
 --   * @[[Page Title]]@           → @[Page Title](/page-title)@
 --   * @[[Page Title|Display]]@   → @[Display](/page-title)@
 --
---   The URL slug is derived from the page title: lowercased, spaces
---   replaced with hyphens, non-alphanumeric characters stripped, and
+--   The URL slug is derived from the page title ('Utils.titleSlug':
+--   lowercase, apostrophes dropped, every other run of punctuation or
+--   space one hyphen), and
 --   a @.html@ suffix appended so the link resolves identically under
 --   the dev server, file:// previews, and nginx in production.
 --
@@ -27,8 +28,8 @@ module Filters.Wikilinks
     , slugUrlPath
     ) where
 
-import           Data.Char    (isAlphaNum, toLower, isSpace)
-import           Data.List    (intercalate, isSuffixOf)
+import           Data.Char    (isSpace)
+import           Data.List    (isSuffixOf)
 import qualified Utils        as U
 
 -- | Scan the raw Markdown source for @[[…]]@ wikilinks and replace them
@@ -216,21 +217,8 @@ splitOnPipe s =
         (title, '|':display) -> (U.trim title, U.trim display)
         _                    -> (U.trim s,     U.trim s)
 
--- | Produce a URL slug: lowercase, words joined by hyphens,
---   non-alphanumeric characters removed.
---
---   Trailing punctuation is dropped rather than preserved as a dangling
---   hyphen — @slugify "end." == "end"@, not @"end-"@. This is intentional:
---   author-authored wikilinks tend to end sentences with a period and the
---   desired URL is almost always the terminal-punctuation-free form.
+-- | The slug of a wikilink's title: 'Utils.titleSlug', the one rule the
+--   tools name imported pages by too.
 slugify :: String -> String
-slugify = intercalate "-" . words . map toLowerAlnum
-  where
-    toLowerAlnum c
-        | isAlphaNum c = toLower c
-        | isSpace c    = ' '
-        | c == '-'     = '-'
-        | otherwise    = ' '   -- replace punctuation with a space so words
-                                -- split correctly and double-hyphens are
-                                -- collapsed by 'words'
+slugify = U.titleSlug
 

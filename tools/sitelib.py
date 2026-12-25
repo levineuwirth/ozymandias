@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -103,14 +102,25 @@ def atomic_write_text(path: Path, text: str, **kwargs) -> bool:
     return atomic_write_bytes(path, text.encode("utf-8"), **kwargs)
 
 
+APOSTROPHES = "'\u2019\u2018\u02bc"
+
+
 def slugify(text: str) -> str:
-    """Lowercase, drop what is neither a word character, space nor hyphen,
-    and join the words with single hyphens: "Rilke's Elegies" →
-    "rilkes-elegies"."""
-    s = re.sub(r"[^\w\s-]", "", text.lower())
-    s = re.sub(r"[\s_]+", "-", s)
-    s = re.sub(r"-+", "-", s)
-    return s.strip("-")
+    """A title's slug: lowercase; an apostrophe dropped, so a possessive
+    keeps its word ("Rilke's Elegies" → "rilkes-elegies"); every other run
+    of what is neither a letter nor a digit one hyphen ("foo–bar" →
+    "foo-bar", "3.5 mm" → "3-5-mm").
+
+    The generator's rule for a wikilink's address (build/Utils.hs,
+    titleSlug), character for character: tests/test_slugs.py holds the two
+    to one table. This one used to drop every mark ("foobar", "35-mm")
+    where the generator's broke the word at it (audit 2026-12-24, X-4)."""
+    def letter(c: str) -> str:
+        # One character for one, as the generator's toLower gives: "İ"
+        # lowers to an i and a combining dot, and the dot is no letter.
+        return "".join(x for x in c.lower() if x.isalnum()) if c.isalnum() else " "
+
+    return "-".join("".join(letter(c) for c in text if c not in APOSTROPHES).split())
 
 
 @lru_cache(maxsize=None)
