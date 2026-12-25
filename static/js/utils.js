@@ -129,6 +129,36 @@
         };
     };
 
+    /* A srcset's candidates, [{url, descriptor}], as the HTML standard
+       parses the attribute ("parsing a srcset attribute"): a URL runs to
+       whitespace, less the commas it ends with, and its descriptors run to
+       a comma outside parentheses. A comma inside a URL is the URL's:
+       "lake,summer.webp 2x" is one candidate. The generator reads a srcset
+       this way (build/HtmlUrls.hs); the two readers here cut at every
+       comma, and opened /essays/a/lake for that image (audit 2026-12-24,
+       J1-1). tests/test_js_srcset.py holds this to the same values as the
+       tests' own reader. */
+    ozyUtils.srcsetCandidates = function (value) {
+        var s = value || '', n = s.length, i = 0, out = [];
+        function space(c) { return c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r'; }
+        for (;;) {
+            while (i < n && (space(s[i]) || s[i] === ',')) i++;
+            if (i >= n) return out;
+            var start = i;
+            while (i < n && !space(s[i])) i++;
+            var word = s.slice(start, i), url = word.replace(/,+$/, ''), descriptor = '';
+            if (url.length === word.length) {
+                var from = i, parens = false;
+                while (i < n && (parens || s[i] !== ',')) {
+                    if (s[i] === '(') parens = true; else if (s[i] === ')') parens = false;
+                    i++;
+                }
+                descriptor = s.slice(from, i).trim();
+            }
+            out.push({ url: url, descriptor: descriptor });
+        }
+    };
+
     /* A photograph at full size, as a lightbox or a slideshow shows it:
        the widest WebP its <picture> offers, else the image's own src. The
        src is the JPEG, a fifth larger for the same pixels, and both views
@@ -138,15 +168,14 @@
         var source = picture && picture.tagName === 'PICTURE'
             && picture.querySelector('source[type="image/webp"][srcset]');
         if (!source) return img ? img.src : '';
-        var best = null, bestWidth = -1, m;
+        var best = null, bestWidth = -1;
         /* A candidate is a URL and its descriptor: a width (480w) or a
            density (2x); a srcset uses one kind, and the largest wins. */
-        var re = /\s*(\S+?)(?:\s+(?:(\d+)w|([\d.]+)x))?\s*(?:,|$)/g;
-        var set = source.getAttribute('srcset');
-        while ((m = re.exec(set)) && m[0] !== '') {
-            var width = m[2] ? +m[2] : m[3] ? +m[3] : 0;
-            if (width > bestWidth) { best = m[1]; bestWidth = width; }
-        }
+        ozyUtils.srcsetCandidates(source.getAttribute('srcset')).forEach(function (c) {
+            var m = /^(?:(\d+)w|([\d.]+)x)$/.exec(c.descriptor);
+            var width = m ? +(m[1] || m[2]) : 0;
+            if (c.url && width > bestWidth) { best = c.url; bestWidth = width; }
+        });
         return best ? new URL(best, document.baseURI).href : img.src;
     };
 

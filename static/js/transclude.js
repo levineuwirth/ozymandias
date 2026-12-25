@@ -156,19 +156,16 @@
         }
     }
 
+    /* Each candidate's URL made absolute, read as the HTML standard reads
+       a srcset (ozyUtils.srcsetCandidates): a comma inside a URL is the
+       URL's, and a split at every comma cut the URL there. */
     function absolutiseSrcset(value, base) {
-        /* data: URIs contain commas; do not attempt to split those. */
+        /* A data: URI is not resolved against anything: left as written. */
         if (!value || value.indexOf('data:') !== -1) return value;
-        var parts = value.split(',');
-        var out   = [];
-        for (var i = 0; i < parts.length; i++) {
-            var s = parts[i].trim();
-            if (!s) continue;
-            var bits = s.split(/\s+/);
-            bits[0] = absolutise(bits[0], base);
-            out.push(bits.join(' '));
-        }
-        return out.join(', ');
+        return window.ozyUtils.srcsetCandidates(value).map(function (c) {
+            var url = absolutise(c.url, base);
+            return c.descriptor ? url + ' ' + c.descriptor : url;
+        }).join(', ');
     }
 
     /* Every element in the fragment, roots included. */
