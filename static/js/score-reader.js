@@ -496,8 +496,11 @@
         folio.textContent = page + ' / ' + pageCount;
         pageEl.setAttribute('aria-label',
                             'Score page ' + page + ' of ' + pageCount);
-        prevBtn.disabled = (page === 1);
-        nextBtn.disabled = (page === pageCount);
+        /* Through disablePair, as the zoom pair is: Next, disabled while it
+           had the focus, sent the focus to the body at the last page, and
+           Previous at the first (December's J11 reached the zoom and the
+           gallery; audit 2026-12-24, J2-3). */
+        ozyUtils.disablePair(prevBtn, page === 1, nextBtn, page === pageCount);
         updateActiveMovement();
 
         if (syncUrl) history.replaceState(null, '', '?p=' + page);

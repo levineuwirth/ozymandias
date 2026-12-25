@@ -240,6 +240,31 @@ class ScoreReader(unittest.TestCase):
                 self.playing(page, False)
                 self.assertEqual(self.folio(page), folio)
 
+    def test_a_page_button_disabled_under_the_focus_hands_it_on(self) -> None:
+        """Next at the last page, Previous at the first: disabled while
+        focused, each sent the focus to the body, and a keyboard reader
+        lost their place (audit 2026-12-24, J2-3)."""
+        for browser in BROWSERS:
+            page, _ = self.reader(browser, self.work)
+            total = int(page.locator("#score-folio").inner_text().split("/")[1])
+            self.assertGreater(total, 2)
+            with self.subTest(browser=browser, end="last"):
+                page, _ = self.reader(browser, self.work, f"?p={total - 1}")
+                self.expect(page.locator("#score-folio")).to_have_text(f"{total - 1} / {total}")
+                page.focus("#score-next")
+                page.keyboard.press("Enter")
+                self.expect(page.locator("#score-folio")).to_have_text(f"{total} / {total}")
+                self.expect(page.locator("#score-next")).to_be_disabled()
+                self.expect(page.locator("#score-prev")).to_be_focused()
+            with self.subTest(browser=browser, end="first"):
+                page, _ = self.reader(browser, self.work, "?p=2")
+                self.expect(page.locator("#score-folio")).to_have_text(f"2 / {total}")
+                page.focus("#score-prev")
+                page.keyboard.press("Enter")
+                self.expect(page.locator("#score-folio")).to_have_text(f"1 / {total}")
+                self.expect(page.locator("#score-prev")).to_be_disabled()
+                self.expect(page.locator("#score-next")).to_be_focused()
+
     def test_paging_keys_read_down_then_turn(self) -> None:
         for browser in BROWSERS:
             with self.subTest(browser=browser):
