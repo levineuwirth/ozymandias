@@ -1,0 +1,11 @@
+<!-- The Backlinks section, wherever a page's footer has one: the essay
+     footer and a blog post's (footer-sections.html) and a photograph's own.
+     A photograph's sits inside its #markdownBody under the page's h1, and
+     keeps the h3 it has had there. The caller evaluates footer-deps: here,
+     inside the test for backlinks, it would not run on a page with none. -->
+$if(backlinks)$
+    <section class="meta-footer-full meta-footer-backlinks" id="backlinks" aria-labelledby="backlinks-heading">
+        <$if(photography)$h3$else$h2$endif$ id="backlinks-heading">Backlinks</$if(photography)$h3$else$h2$endif$>
+        $backlinks$
+    </section>
+$endif$

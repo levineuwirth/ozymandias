@@ -70,10 +70,7 @@
             $if(footer-deps)$$endif$
             $if(backlinks)$
             <footer class="page-meta-footer" data-pagefind-ignore="all">
-                <section class="meta-footer-full meta-footer-backlinks" id="backlinks" aria-labelledby="backlinks-heading">
-                    <h3 id="backlinks-heading">Backlinks</h3>
-                    $backlinks$
-                </section>
+$partial("templates/partials/footer-backlinks.html")$
             </footer>
             $endif$
         </article>

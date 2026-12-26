@@ -1361,6 +1361,64 @@ class FixtureBuilds(unittest.TestCase):
         # contentinfo landmark beside the site's.
         self.assertNotIn('<footer class="page-meta-footer"', html)
 
+    def test_a_footer_s_sections_are_written_once_for_every_page_that_has_them(self):
+        # Further reading, bibliography, backlinks and Related were written
+        # out in the essay's footer and again in the post's, and backlinks a
+        # third time on a photograph; the copies had drifted (audit
+        # 2026-12-24, H3-2). They are partials now (footer-sections.html,
+        # footer-backlinks.html), and each kind of page shows what they give
+        # it. Backlinks come from make build's first pass, which these
+        # builds do not run, so each page's footer file is given one here.
+        entry = {"title": "A Page That Links Here", "url": "/essays/short.html", "abstract": "", "fragment": "",
+                 "sentence": "It links here.", "paragraph": "It links here."}
+        pages = {"essays/long/index.html": "%2Fessays%2Flong%2F.json", "blog/note-01.html": "%2Fblog%2Fnote-01.json",
+                 "photography/lone-frame.html": "%2Fphotography%2Flone-frame.json"}
+        files = {}
+        for name in pages.values():
+            kept = self.sites["full"] / "data/footer" / name
+            had = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {"related": []}
+            files[f"data/footer/{name}"] = json.dumps(dict(had, backlinks=[entry]))
+        site = self.rebuilt("footer-sections", lambda config: config, files)
+        for page in pages:
+            with self.subTest(page=page):
+                soup = BeautifulSoup(switch_checks.text(site, page), "html.parser")
+                footer, = soup.select(".page-meta-footer")
+                section, = soup.select("#backlinks")
+                self.assertIn(footer, section.parents)
+                self.assertEqual(section.get("class"), ["meta-footer-full", "meta-footer-backlinks"])
+                heading = soup.find(id=section["aria-labelledby"])
+                self.assertEqual(heading.get_text(strip=True), "Backlinks")
+                self.assertIn("A Page That Links Here", section.get_text())
+                self.assertEqual(footer.get("data-pagefind-ignore"), "all")
+                self.assertIsNone(footer.find_parent(attrs={"data-pagefind-body": True})
+                                  if footer.name == "section" else None)
+                # A photograph's sits inside its #markdownBody under the h1,
+                # where an h2 would be a section of the page's prose.
+                self.assertEqual(heading.name, "h3" if page.startswith("photography/") else "h2")
+        for page in ("essays/long/index.html", "blog/note-01.html"):
+            with self.subTest(order=page):
+                soup = BeautifulSoup(switch_checks.text(site, page), "html.parser")
+                full = [node.get("id") for node in soup.select(".page-meta-footer > .meta-footer-full")]
+                order = [name for name in ("further-reading", "bibliography", "backlinks", "similar-links")
+                         if name in full]
+                self.assertEqual(full, order)
+                self.assertIn("backlinks", full)
+        essay = [node.get("id") for node in BeautifulSoup(
+            switch_checks.text(site, "essays/long/index.html"), "html.parser").select(".meta-footer-full")]
+        self.assertEqual(essay[:1], ["further-reading"], essay)
+
+    def test_no_template_writes_a_footer_section_of_its_own(self):
+        owners = {'id="further-reading"': "partials/footer-sections.html",
+                  'id="bibliography"': "partials/footer-sections.html",
+                  'id="similar-links"': "partials/footer-sections.html",
+                  'id="backlinks"': "partials/footer-backlinks.html"}
+        templates = sorted((ENGINE / "templates").rglob("*.html"))
+        for mark, owner in owners.items():
+            with self.subTest(mark=mark):
+                found = [str(t.relative_to(ENGINE / "templates")) for t in templates
+                         if mark in t.read_text(encoding="utf-8")]
+                self.assertEqual(found, [owner])
+
     def test_its_override_stands_in_for_the_engine_s(self):
         essay = (self.sites["minimal"] / "_site/essays/long/index.html").read_text(encoding="utf-8")
         self.assertIn("fixture-ornament", essay)

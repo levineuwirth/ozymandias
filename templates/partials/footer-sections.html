@@ -1,0 +1,25 @@
+<!-- The full-width sections of a page's footer, in their order: further
+     reading, bibliography, backlinks, related. The essay footer
+     (page-footer.html) and a blog post's each wrap these in their own
+     section.page-meta-footer; they were written out in both, and the
+     post's copy had lost the first two (audit 2026-12-24, H3-1, H3-2). -->
+$if(further-reading-refs)$
+    <div class="meta-footer-full" id="further-reading">
+        <h2>Further Reading</h2>
+        $further-reading-refs$
+    </div>
+$endif$
+$if(bibliography)$
+    <div class="meta-footer-full" id="bibliography">
+        <h2>Bibliography</h2>
+        $bibliography$
+    </div>
+$endif$
+$if(footer-deps)$$endif$
+$partial("templates/partials/footer-backlinks.html")$
+$if(similar-links)$
+    <div class="meta-footer-full meta-footer-similar" id="similar-links">
+        <h2>Related</h2>
+        $similar-links$
+    </div>
+$endif$
