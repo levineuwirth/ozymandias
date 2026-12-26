@@ -46,6 +46,7 @@ import Contexts   (feedTitleField, historyDates, pageKind, siteCtx, essayCtx, po
                    canonicalUrlPath, feedBodyField, feedMetaFields, identifierDisplayUTC)
 import MarkdownSections (markdownSectionsCompiler)
 import Marks      (monogramPattern)
+import           Drafts   (currentUnpublished, isUnpublished)
 import qualified Patterns as P
 import Photography (photographyAssets, photographyRules)
 import Tags       (buildAllTags, applyTagRules, pageMapContext, portalShelfContext, sidecarIdentifier,
@@ -200,10 +201,16 @@ standaloneScoreFragments dir = fromGlob ("content/" ++ dir ++ "/scores/*.svg")
 --   the pattern for itself ('standaloneRules').
 standaloneScoreRules :: [Standalone] -> Rules ()
 standaloneScoreRules pages =
-    forM_ (nub (concatMap standaloneScoreDir pages)) $ \dir ->
+    forM_ (nub (concatMap standaloneScoreDir published)) $ \dir ->
         match (standaloneScoreFragments dir) $ do
             route   $ stripPrefixRoute ("content/" ++ dir ++ "/")
             compile copyFileCompiler
+  where
+    -- A directory's fragments are published for its published pages that
+    -- have scores. A draft with scores beside a published page without
+    -- left its fragments on the site ("Drafts" withholds the directory
+    -- only when every page in it is a draft; audit 2026-12-24, H1-5).
+    published = filter (not . isUnpublished currentUnpublished . standaloneSource) pages
 
 -- | A dependency on the assets matching a pattern, a withheld draft's
 --   left out. The dependency asks Hakyll for its files while the rules

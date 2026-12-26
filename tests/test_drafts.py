@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from tests._helpers import load_tool, requires_cabal, script_env, site_binary, write_photo_site_config
+from tests._helpers import (load_tool, requires_cabal, script_env, site_binary, write_photo_site_config,
+                            write_site_config)
 
 
 DRAFT = "---\ntitle: T\ndraft: true\n---\nBody.\n"
@@ -72,6 +73,52 @@ class UnpublishedTests(unittest.TestCase):
         self.write("content/me/index.md", DRAFT)
         self.write("content/me/scores/motif.svg")
         self.assertEqual(self.unpublished(), ["dir content/me/scores", "file content/me/index.md"])
+
+    def test_a_directory_s_scores_go_when_every_page_there_is_a_draft(self):
+        # Pages of one directory share its scores/. Only index.md was
+        # looked for: a draft under another name left its scores published,
+        # and index.md's draft took a published neighbor's (audit
+        # 2026-12-24, H1-5).
+        self.write("content/works/sonata.md", DRAFT)
+        self.write("content/works/scores/motif.svg")
+        self.assertEqual(self.unpublished(), ["dir content/works/scores", "file content/works/sonata.md"])
+        self.write("content/works/index.md", DRAFT)
+        self.assertEqual(self.unpublished(), ["dir content/works/scores", "file content/works/index.md",
+                                              "file content/works/sonata.md"])
+        self.write("content/works/trio.md", LIVE)
+        self.assertEqual(self.unpublished(), ["file content/works/index.md", "file content/works/sonata.md"])
+        # A directory with no scores/ has none to withhold.
+        self.write("content/notes/one.md", DRAFT)
+        self.assertNotIn("dir content/notes/scores", self.unpublished())
+
+    def test_a_draft_s_scores_are_not_copied_for_a_neighbor_without_any(self):
+        # The directory is not withheld, for the published page's sake; the
+        # fragments are still the draft's alone, and no rule copies them.
+        def routed(standalone: list[dict]) -> set[str]:
+            # Scores are the music switch's, which routes its section.
+            base = write_site_config(self.root)
+            write_site_config(self.root, standalone=standalone, switches={"music": True},
+                              sections=base["sections"] + [{"dir": "music", "kind": "Composition", "dingbat": None}])
+            done = subprocess.run([str(self.binary), "list-routes"], cwd=self.root, env=script_env(),
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return {line.split("\t")[1] for line in done.stdout.splitlines()}
+
+        def page(name: str, scores: bool) -> dict:
+            return {"source": f"content/works/{name}.md", "route": f"works/{name}.html", "template": "essay.html",
+                    "context": "essay", "scores": scores}
+
+        (self.root / "data").mkdir()
+        self.write("content/works/sonata.md", DRAFT)
+        self.write("content/works/notes.md", LIVE)
+        self.write("content/works/scores/motif.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+        fragment = "content/works/scores/motif.svg"
+        sources = routed([page("sonata", True), page("notes", False)])
+        self.assertIn("content/works/notes.md", sources)
+        self.assertNotIn("content/works/sonata.md", sources)
+        self.assertNotIn(fragment, sources)
+        # A published page with scores has them, a draft beside it or not.
+        self.assertIn(fragment, routed([page("sonata", True), page("notes", True)]))
 
     def test_a_flat_photographs_stem_takes_no_page(self):
         # A draft whose photo: shares a published photograph's name took

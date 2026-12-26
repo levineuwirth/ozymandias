@@ -98,11 +98,19 @@ scanUnpublished root = do
     mds <- markdownUnder root
     flagged <- catMaybes <$> forM mds (\fp -> fmap (fp,) <$> draftFlag fp)
     let files = [fp | (fp, _) <- flagged]
-        dirs  = [takeDirectory fp | (fp, _) <- flagged, isDirectoryEntry fp]
-                -- A standalone page in a directory of its own (site.yaml's
-                -- standalone, @scores: true@) publishes its scores/ beside
-                -- it, which its draft left published (audit 2026-12-08, H11).
-             ++ [takeDirectory fp </> "scores" | (fp, _) <- flagged, isStandaloneDirectory fp]
+    -- A standalone page in a directory of its own (site.yaml's standalone,
+    -- @scores: true@) publishes that directory's scores/ beside it, which
+    -- its draft left published (audit 2026-12-08, H11). Pages of one
+    -- directory share its scores/, so it is withheld when every page there
+    -- is a draft, whatever the pages are named: @index.md@ alone was
+    -- looked for, and its draft took a published neighbor's scores with it
+    -- (audit 2026-12-24, H1-5). Where a published page stands beside a
+    -- draft, 'Site.standaloneScoreRules' copies the fragments only if a
+    -- published page is one that has scores.
+    scoreDirs <- filterM doesDirectoryExist $ nubSorted
+        [ takeDirectory fp </> "scores" | fp <- files, isStandalonePage fp
+        , all (`elem` files) [ other | other <- mds, takeDirectory other == takeDirectory fp ] ]
+    let dirs  = [takeDirectory fp | (fp, _) <- flagged, isDirectoryEntry fp] ++ scoreDirs
         stems = concat [flatPhotoStems fp photo | (fp, photo) <- flagged, isFlatPhoto fp]
     let withheld = Set.fromList (map norm files)
     images <- unshownBlogImages root [fp | fp <- mds, isBlogPage fp, norm fp `Set.notMember` withheld]
@@ -117,9 +125,9 @@ scanUnpublished root = do
     isDirectoryEntry fp = case splitDirectories (makeRelative root fp) of
         [section, _, "index.md"] -> section `elem` ["essays", "music", "photography"]
         _                                   -> False
-    isStandaloneDirectory fp = case splitDirectories (makeRelative root fp) of
-        [_, "index.md"] -> True
-        _               -> False
+    -- content/<dir>/<page>.md, the deepest a standalone page's source goes.
+    isStandalonePage fp = length (splitDirectories (makeRelative root fp)) == 2
+    nubSorted = Set.toList . Set.fromList
     isFlatPhoto fp = case splitDirectories (makeRelative root fp) of
         ["photography", name] -> name /= "index.md"
         _                                -> False
