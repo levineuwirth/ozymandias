@@ -1423,7 +1423,9 @@ rules = do
             fiction <- loadAll (P.fictionPattern .&&. hasNoVersion) :: Compiler [Item String]
             poetry  <- loadAll (P.poetryPattern  .&&. hasNoVersion) :: Compiler [Item String]
             routes  <- mapM (getRoute . itemIdentifier) (essays ++ posts ++ fiction ++ poetry)
-            let urls = [ "/" ++ r | Just r <- routes ]
+            -- Each page's one address, as its canonical link has it: a
+            -- Random click landed on \/essays\/x\/index.html.
+            let urls = [ canonicalUrlPath r | Just r <- routes ]
             makeItem $ jsonText urls
 
     -- ---------------------------------------------------------------------------

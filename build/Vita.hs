@@ -38,7 +38,7 @@ import Control.Applicative ((<|>))
 import qualified Data.Map.Strict as Map
 import Config   (SiteConfig (..), loadConfig)
 import Contexts (siteCtx)
-import Utils    (escapeHtml, loadYaml)
+import Utils    (canonicalUrlPath, escapeHtml, loadYaml)
 
 -- ---------------------------------------------------------------------------
 -- Loose scalars
@@ -683,14 +683,7 @@ languagesField = listFieldWith "essay-languages" (field "language-name" (return 
         _ -> do
             r  <- getRoute (itemIdentifier item)
             ps <- (unProjDoc <$> loadYaml projectsYaml) <|> return []
-            let here = page . ("/" ++) <$> r
-            return [ k | p <- ps, Just e <- [pjEssay p], Just (page e) == here, k <- pjLanguages p ]
+            let here = canonicalUrlPath <$> r
+            return [ k | p <- ps, Just e <- [pjEssay p], Just (canonicalUrlPath e) == here, k <- pjLanguages p ]
     names <- languageNames cfg (toFilePath (itemIdentifier item)) keys
     if null names then noResult "no languages" else mapM makeItem names
-  where
-    -- A page's address, its directory's index named or not.
-    page u = case stripSuffix "index.html" u of
-        Just d  -> d
-        Nothing -> u
-    stripSuffix suf str = reverse <$> stripPrefix' (reverse suf) (reverse str)
-    stripPrefix' pre str = if pre `isPrefixOf` str then Just (drop (length pre) str) else Nothing

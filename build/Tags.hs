@@ -47,11 +47,10 @@ import qualified Data.Set as Set
 import Data.Time  (UTCTime (..), toGregorian)
 import qualified Data.Text as T
 import Hakyll hiding (escapeHtml)
-import Utils (escapeHtml, inDefault, isDevBuild, writerlyDate)
+import Utils (canonicalUrlPath, escapeHtml, inDefault, isDevBuild, writerlyDate)
 import FooterData (footerKey, footerPart, recordTagMapPieces)
 import Config     (SiteConfig (..), Portal (..), Section (..), loadConfig, switchOn, tagDisplayName)
 import System.Directory (doesFileExist)
-import System.FilePath (dropFileName, takeFileName)
 import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Scientific as Sci
 import qualified Data.Yaml as Y
@@ -666,7 +665,7 @@ tagMapInput tags = do
         title <- fromMaybe (toFilePath i) <$> getMetadataField i "title"
         ts    <- filter (`Set.member` onMap) <$> getTags i
         r     <- getRoute i
-        let url = maybe "" (\p -> "/" ++ (if takeFileName p == "index.html" then dropFileName p else p)) r
+        let url = maybe "" canonicalUrlPath r
         return (MapPiece (toFilePath i) (stripTags title) url ts)
     return (mapTags, pieces)
 
@@ -879,12 +878,11 @@ galleryOf sidecarSet tag
                 ident = fromFilePath (T.unpack pc)
             r <- getRoute ident
             url <- maybe (fail (toFilePath sidecarId ++ ": gallery piece is not published: " ++ T.unpack pc))
-                         (return . pageAddress) r
+                         (return . canonicalUrlPath) r
             title <- fromMaybe url <$> getMetadataField ident "title"
             ar <- unsafeCompiler (imageAspect src)
             return (Plate src url title ar)
     plate _ = fail (toFilePath sidecarId ++ ": each gallery entry has an image and a piece")
-    pageAddress r = "/" ++ (if "index.html" `isSuffixOf` r then take (length r - length ("index.html" :: String)) r else r)
 
 -- | Width over height of an image at a path on the site, from its source
 --   in content/ or static/: a @.dims.yaml@ sidecar beside it, or an SVG's

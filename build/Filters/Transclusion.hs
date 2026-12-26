@@ -20,7 +20,7 @@
 --     {{build/}}                → /build/ (explicit directory form)
 --
 --   Without the transclusion switch a directive is a link to the passage.
-module Filters.Transclusion (preprocess) where
+module Filters.Transclusion (preprocess, slugToUrl) where
 
 import Data.List (isSuffixOf, isPrefixOf, stripPrefix)
 import Filters.Wikilinks (mapOutsideFences, slugUrlPath)
@@ -120,9 +120,8 @@ slugToUrl :: [String] -> String -> String
 slugToUrl slugs slug
     | "/" `isSuffixOf` slug, "/" `isPrefixOf` slug     = slug
     | "/" `isSuffixOf` slug                            = "/" ++ slug
-    | "index.html" `isSuffixOf` slug, "/" `isPrefixOf` slug
-                                                       = "/" ++ slugUrlPath slugs (drop 1 slug)
-    | "index.html" `isSuffixOf` slug                   = "/" ++ slugUrlPath slugs slug
+    | slug == "index.html" || "/index.html" `isSuffixOf` slug
+                                                       = U.canonicalUrlPath slug
     | ".html" `isSuffixOf` slug, "/" `isPrefixOf` slug = slug
     | ".html" `isSuffixOf` slug                        = "/" ++ slug
     | "/" `isPrefixOf` slug                            = "/" ++ slugUrlPath slugs (drop 1 slug)

@@ -700,7 +700,7 @@ RANDOM_SCRIPT = re.compile(r'<script src="[./]*(?:assets/[0-9a-f]+/)?js/random\.
 
 def random_on(site: Path) -> None:
     listed = json.loads(text(site, "random-pages.json"))
-    assert "/essays/long/index.html" in listed, "/random-pages.json does not list the essay"
+    assert "/essays/long/" in listed, "/random-pages.json does not list the essay at its address"
     home = text(site, "index.html")
     assert RANDOM_SCRIPT.search(home), "the home page does not load random.js"
     assert re.search(r'<a href="[./]*short-page\.html" data-random>', home), "the home page has no Random link"

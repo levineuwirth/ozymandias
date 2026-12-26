@@ -97,7 +97,9 @@ normaliseUrl url =
     let t  = T.pack url
         t1 = fst (T.breakOn "?" (fst (T.breakOn "#" t)))
         t2 = if T.isPrefixOf "/" t1 then t1 else "/" `T.append` t1
-        t3 = fromMaybe t2 (T.stripSuffix "index.html" t2)
+        -- A whole final component only, as 'Utils.canonicalUrlPath' has
+        -- it: @\/photography\/subject-index.html@ is a page of its own.
+        t3 = maybe t2 (`T.snoc` '/') (T.stripSuffix "/index.html" t2)
         t4 = fromMaybe t3 (T.stripSuffix ".html" t3)
     in  percentDecode (T.unpack t4)
 

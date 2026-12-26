@@ -39,8 +39,9 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set    as Set
 import Data.List             (intercalate)
 import Data.Maybe            (fromMaybe)
-import Utils                 (boolSpellings, isDevBuild, outputDirFor, stripHtmlComments, titleSlug)
-import FooterData            (writeFooterData)
+import Utils                 (boolSpellings, canonicalUrlPath, isDevBuild, outputDirFor, stripHtmlComments, titleSlug)
+import FooterData            (normaliseUrl, writeFooterData)
+import Filters.Transclusion  (slugToUrl)
 import RouteCheck            (siteRoutes, siteRulesValue, withCheckedRoutes)
 import Tags                  (buildAllTags, pagedTags)
 import Hakyll                (tagsMap)
@@ -127,6 +128,11 @@ main = do
         -- A title a line, its slug a line: tests/test_slugs.py holds the
         -- tools' rule to this one.
         ["slugify"] -> getContents >>= mapM_ (putStrLn . titleSlug) . lines
+        -- A route or an address a line; its page's address, its footer
+        -- key and where a transclusion of it points, tabs between:
+        -- tests/test_page_address.py holds the three to one table.
+        ["page-address"] -> getContents >>= mapM_ (\l -> putStrLn (intercalate "\t"
+            [canonicalUrlPath l, normaliseUrl l, slugToUrl [] l])) . lines
         ["list-links", root] -> do
             cfg <- readSiteConfig
             urls <- concat <$> (publishedPages root >>= mapM (pageLinks cfg))
