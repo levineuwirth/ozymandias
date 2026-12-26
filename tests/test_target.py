@@ -11,7 +11,7 @@ from unittest import mock
 import yaml
 
 from tests import target
-from tests._helpers import engine_path, load_tool
+from tests._helpers import ENGINE, SITE_ROOT, engine_path, load_tool
 
 
 def load_ci():
@@ -95,6 +95,26 @@ class SiteCi(unittest.TestCase):
                 (root / ci.SITE_CI).write_text(bad)
                 with self.assertRaises(ValueError):
                     ci.site_ci(root)
+
+    def test_a_module_in_no_list_names_what_it_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tests = Path(tmp)
+            (tests / "test_listed.py").write_text("import unittest\n")
+            (tests / "test_forgotten.py").write_text("import unittest\n")
+            (tests / "test_built.py").write_text('SITE = ROOT / "_site"\n')
+            (tests / "test_generator.py").write_text("from tests._helpers import requires_cabal\n")
+            (tests / "test_rehearsal.py").write_text('os.environ.get("RUN_NGINX_TESTS")\n')
+            (tests / "test_website.py").write_text('url = "https://example.org/my_site"\n')
+            (tests / "_helpers.py").write_text("")
+            self.assertEqual(ci.left_out(tests, ["test_listed"]), ["test_forgotten", "test_website"])
+
+    def test_every_module_is_in_ci_or_says_why_not(self):
+        # The engine's, and the site's when this runs in one.
+        own = "list it in tests/ci.py's MODULES, or name what it needs that a runner lacks"
+        self.assertEqual(ci.left_out(ENGINE / "tests", ci.MODULES), [], own)
+        if SITE_ROOT != ENGINE and (SITE_ROOT / "tests").is_dir():
+            self.assertEqual(ci.left_out(SITE_ROOT / "tests", ci.site_ci(SITE_ROOT)["modules"]), [],
+                             f"list it in {ci.SITE_CI}, or name what it needs that a runner lacks")
 
     def test_suites_are_checked_before_anything_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
