@@ -269,10 +269,13 @@ class Routes(unittest.TestCase):
             (site / "tests").mkdir()
             routes_yaml = site / "tests/routes.yaml"
             routes_yaml.write_text("pages: {home: /, '404': /gone}\nkeyboard: [home]\n"
-                                   "footer: [home, /other.html]\nprobes: {math: [home]}\n"
+                                   "popup-sweep: [home, /other.html]\nprobes: {math: [home]}\n"
+                                   # A list of a script that is gone: allowed, and read by nothing.
+                                   "layout-shift: [/404.html, about]\n"
                                    "roles: {not-found: '404', essay: /e.html, score: /music/w/}\n")
             routes = load_tool("browser/routes.py", "site_routes_probe").Routes(site)
-            self.assertEqual([routes.path(e) for e in routes.names("footer")], ["/", "/other.html"])
+            self.assertEqual([routes.path(e) for e in routes.names("popup-sweep")], ["/", "/other.html"])
+            self.assertNotIn("layout-shift", routes.lists)
             self.assertEqual((routes.role("not-found"), routes.role("essay")), ("/gone", "/e.html"))
             self.assertEqual((routes.probe("math"), routes.probe("map")), (["home"], []))
             # A site says which pages it does not have: a null role, an
@@ -329,7 +332,7 @@ class Routes(unittest.TestCase):
             routes_yaml.write_text("pages: {home: /, search: /search.html}\nprobes: {search: [search]}\n")
             self.assertEqual(Routes(site).probe_problems(target.switches()), [])
             for stray, message in (
-                    ("pages: {home: /}\nfooter: [essay]\n", "no such page"),
+                    ("pages: {home: /}\npopup-sweep: [essay]\n", "no such page"),
                     ("pages: {home: /}\nkeyboard: [/x/]\n", "no such page"),     # a sweep names pages
                     ("pages: {home: /}\nprobes: {math: [/]}\n", "no such page"), # so does a probe
                     ("pages: {home: /}\nprobes: {popup: [home]}\n", "no such probe"),

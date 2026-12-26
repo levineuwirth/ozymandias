@@ -41,8 +41,12 @@ import front_matter as fm  # noqa: E402
 
 ROUTES_FILE = "tests/routes.yaml"
 NAMED = ("keyboard", "motion", "perf", "axe-skip", "dropcaps")
-ANY = ("popup-sweep", "footer", "layout-shift")
+ANY = ("popup-sweep",)
 LISTS = NAMED + ANY
+# Lists of scripts that are gone (footer_check.py and cls_check.py, tied to
+# servers nobody started; audit 2026-12-24, T-5). A site's file may still
+# carry them until it is next edited; nothing reads them.
+RETIRED = ("footer", "layout-shift")
 # The CSP sweep's interactions (csp_run.features) and checks (test_browser_csp).
 PROBES = ("popups", "search", "map", "slideshow", "lightbox", "score", "pdf-viewer",
           "archive-snapshot", "archive-pdf", "pdf-links", "composition", "transclusion",
@@ -186,7 +190,7 @@ class Routes:
         self.site = Path(site)
         path = self.site / ROUTES_FILE
         document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        unknown = set(document) - {"pages", "kinds", "probes", "roles", *LISTS}
+        unknown = set(document) - {"pages", "kinds", "probes", "roles", *LISTS, *RETIRED}
         if unknown:
             raise ValueError(f"{ROUTES_FILE}: unknown {sorted(unknown)}")
         self.pages: dict[str, str] = dict(document.get("pages") or {})
