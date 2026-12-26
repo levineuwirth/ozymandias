@@ -19,12 +19,9 @@ header, and a resize keeps it; on a phone the bar names the section.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch, route
 
 
@@ -45,29 +42,11 @@ FRAMES = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))
 
 
 @requires_browser
-class TableOfContents(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-toc-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class TableOfContents(BrowserCase):
     def open(self, browser: str, path: str | None = None, width: int = 1440):
-        context = self.browsers[browser].new_context(
-            viewport={"width": width, "height": 900 if width > 500 else 812}, reduced_motion="reduce")
-        self.addCleanup(context.close)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        context = self.new_context(browser, viewport={"width": width, "height": 900 if width > 500 else 812},
+                                   reduced_motion="reduce")
+        page = self.new_page(context)
         page.goto(self.base + (path or route("essay")), wait_until="load")
         page.evaluate(FRAMES)
         return page

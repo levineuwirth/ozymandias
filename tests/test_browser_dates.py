@@ -14,13 +14,10 @@ and the popups' phrasing: past 345 days they say "~1 year", not
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch, route, switch_on
 
 PAGE = """<!doctype html>
@@ -55,32 +52,18 @@ CASES = [
 
 
 @requires_browser
-class RelativeDates(unittest.TestCase):
+class RelativeDates(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-dates-")))
-        (tmp / "fixtures").mkdir()
+    def fixtures(cls) -> dict[str, str]:
         # A site without the now switch publishes no now.js: no stamp.
         now = '<script src="/js/now.js" defer></script>' if switch_on("now") else ""
-        (tmp / "fixtures" / "dates.html").write_text(PAGE.format(now_script=now), encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+        return {"dates.html": PAGE.format(now_script=now)}
 
     def page_at(self, browser: str, tz: str, clock: str):
-        context = self.browsers[browser].new_context(timezone_id=tz)
-        self.addCleanup(context.close)
+        context = self.new_context(browser, timezone_id=tz)
         context.clock.set_fixed_time(datetime.fromisoformat(clock))
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page = self.new_page(context)
+        errors = self.page_errors(page)
         page.goto(self.base + "/__fixture/dates.html", wait_until="networkidle")
         return page, errors
 
@@ -97,29 +80,22 @@ class RelativeDates(unittest.TestCase):
 
     @requires_switch("now")
     def test_current_age_between_builds(self) -> None:
-        for name, browser in self.browsers.items():
+        for name in BROWSERS:
             with self.subTest(browser=name):
-                context = browser.new_context(java_script_enabled=False)
-                try:
-                    page = context.new_page()
-                    page.goto(self.base + route("now"))
-                    stamp = page.locator(".now-stamp-date").get_attribute("datetime")
-                    self.assertTrue(stamp)
-                    self.expect(page.locator(".now-stamp-relative")).to_have_count(0)
-                finally:
-                    context.close()
+                page = self.new_page(self.new_context(name, java_script_enabled=False))
+                page.goto(self.base + route("now"))
+                stamp = page.locator(".now-stamp-date").get_attribute("datetime")
+                self.assertTrue(stamp)
+                self.expect(page.locator(".now-stamp-relative")).to_have_count(0)
                 # The same built HTML supplies a fresh age on later visits.
                 for days, phrase in [(1, "yesterday"), (8, "1 week ago")]:
-                    context = browser.new_context(timezone_id="Europe/Copenhagen")
-                    try:
-                        context.clock.set_fixed_time(
-                            datetime.fromisoformat(stamp + "T12:00:00+02:00")
-                            + timedelta(days=days))
-                        page = context.new_page()
-                        page.goto(self.base + route("now"))
-                        self.expect(page.locator(".now-stamp-relative")).to_have_text(phrase)
-                    finally:
-                        context.close()
+                    context = self.new_context(name, timezone_id="Europe/Copenhagen")
+                    context.clock.set_fixed_time(
+                        datetime.fromisoformat(stamp + "T12:00:00+02:00")
+                        + timedelta(days=days))
+                    page = self.new_page(context)
+                    page.goto(self.base + route("now"))
+                    self.expect(page.locator(".now-stamp-relative")).to_have_text(phrase)
 
     @requires_switch("popups")
     def test_phrases_in_each_time_zone(self) -> None:

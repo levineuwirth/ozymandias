@@ -12,6 +12,9 @@ sessions of their own, a stubborn child of theirs included; and the whole
 chain, runner to module to harness script to its stubborn child, stops
 from the runner (the module's cleanup must end before the runner's grace
 does, or the runner kills the module with the child still there).
+
+And of the modules it runs: each takes its browsers, its pages and the
+watch for script errors from tests/_browser.BrowserCase (OneSetup).
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -29,7 +33,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path
+from tests._helpers import ENGINE, SITE_ROOT, engine_path
 
 RUNNER = engine_path("tests/run_browser.py")
 # The directory holding the tests package, for scripts that import it.
@@ -248,6 +252,74 @@ class RunBrowser(unittest.TestCase):
                 for pid in pids:
                     self.assertTrue(wait_until(lambda: not alive(pid), 10), f"{pid} outlived the runner")
 
+
+
+# What a browser module may still do for itself, and why (audit 2026-12-24,
+# T-1): `module: {what: reason}`. Everything else goes through BrowserCase.
+OWN_SETUP = {
+    "test_browser_keyword.py": {
+        ".new_page(": "choose_term asks Pagefind for a term in the class's setup, where no test is running",
+    },
+    "test_browser_score.py": {
+        ".new_context(": "the audio probe runs in the class's setup, where no test is running",
+        ".new_page(": "the same probe",
+    },
+}
+BY_HAND = {
+    "sync_playwright": re.compile(r"\bsync_playwright\b"),
+    ".launch(": re.compile(r"(?<!\bcls)(?<!\bself)\.launch\("),
+    ".new_context(": re.compile(r"(?<!\bself)\.new_context\("),
+    ".new_page(": re.compile(r"(?<!\bself)\.new_page\("),
+    '"pageerror"': re.compile(r"""["']pageerror["']"""),
+}
+
+
+class OneSetup(unittest.TestCase):
+    """The browser modules start Playwright, launch their browsers, open
+    their pages and watch them for script errors through
+    tests/_browser.BrowserCase. Forty of them pasted the class setup, and
+    eleven of those copies had lost the watch (audit 2026-12-24, T-1)."""
+
+    def modules(self):
+        found = sorted(ENGINE.glob("tests/test_browser_*.py"))
+        if SITE_ROOT.resolve() != ENGINE.resolve():
+            found += sorted(SITE_ROOT.glob("tests/test_browser_*.py"))
+        self.assertGreater(len(found), 40)
+        return found
+
+    def test_no_module_sets_a_browser_up_by_hand(self) -> None:
+        used = set()
+        for module in self.modules():
+            text = module.read_text(encoding="utf-8")
+            allowed = OWN_SETUP.get(module.name, {})
+            for what, pattern in BY_HAND.items():
+                with self.subTest(module=module.name, what=what):
+                    lines = [n for n, line in enumerate(text.splitlines(), 1) if pattern.search(line)]
+                    if what in allowed:
+                        used.add((module.name, what))
+                        self.assertTrue(lines, f"{module.name} no longer has {what}: drop it from OWN_SETUP")
+                    else:
+                        self.assertEqual(lines, [], f"{module.name} has {what} of its own: BrowserCase has it "
+                                                    "(new_context, new_page, launch), or OWN_SETUP says why not")
+        listed = {(name, what) for name, whats in OWN_SETUP.items() for what in whats}
+        self.assertEqual(listed - used, set(), "OWN_SETUP names a module that is gone")
+
+    def test_the_patterns_find_what_they_are_for(self) -> None:
+        by_hand = {
+            "sync_playwright": "        playwright = cls.enterClassContext(sync_playwright())",
+            ".launch(": "            cls.browsers[name] = getattr(playwright, name).launch()",
+            ".new_context(": "        context = self.browsers[browser].new_context(viewport=size)",
+            ".new_page(": "        page = context.new_page()",
+            '"pageerror"': '        page.on("pageerror", lambda e: errors.append(str(e)))',
+        }
+        through_the_base = ("        cls.launch(RESISTING, 'firefox')", "        self.launch('scrollbars', 'chromium')",
+                            "        context = self.new_context(browser, viewport=size)",
+                            "        page = self.new_page(context)", "        page = self.new_page(self.new_context(name))")
+        for what, pattern in BY_HAND.items():
+            with self.subTest(what=what):
+                self.assertRegex(by_hand[what], pattern)
+                for line in through_the_base:
+                    self.assertNotRegex(line, pattern)
 
 
 class BrowserImports(unittest.TestCase):

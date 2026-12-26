@@ -20,12 +20,9 @@ never filtered; a missing Pagefind bundle breaks nothing else.
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch, switch_on
 
@@ -47,20 +44,10 @@ def key(url: str) -> str:
 
 
 @requires_browser
-class KeywordSearch(unittest.TestCase):
+class KeywordSearch(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-keyword-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+        super().setUpClass()
         cls.term, cls.urls = cls.choose_term()
 
     @classmethod
@@ -90,21 +77,13 @@ class KeywordSearch(unittest.TestCase):
         """/search.html?q=<term> on the keyword tab, `epistemic` as the
         metadata. At cleanup: no page errors, no request that no route
         answers."""
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 1000})
-        self.addCleanup(context.close)
-        net = FakeNetwork(context, self.base, ROUTES,
-                          {"epistemic": answer(epistemic or {}), "archive": answer({})},
-                          local=r"data/(?:epistemic|archive)-meta\.json$")
+        context = self.new_context(browser, viewport={"width": 1280, "height": 1000})
+        net = self.new_network(context, ROUTES,
+                               {"epistemic": answer(epistemic or {}), "archive": answer({})},
+                               local=r"data/(?:epistemic|archive)-meta\.json$")
         net.answers.update(answers)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page = self.new_page(context)
         page.goto(self.base + "/search.html" + (f"?q={self.term}" if query else ""), wait_until="load")
-
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests no route answers")
-        self.addCleanup(clean)
         return page, net
 
     def first_page(self, page) -> None:
@@ -199,14 +178,10 @@ class KeywordSearch(unittest.TestCase):
         missing = {"pagefind-ui": answer("", "text/plain", 404), "cdn": None}
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context()
-                self.addCleanup(context.close)
-                net = FakeNetwork(context, self.base, {"pagefind-ui": r"/pagefind/pagefind-ui\.js$",
-                                                       "cdn": r"/transformers/"},
-                                  missing, local=r"pagefind/pagefind-ui\.js$|transformers/")
-                page = context.new_page()
-                errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
+                context = self.new_context(browser)
+                net = self.new_network(context, {"pagefind-ui": r"/pagefind/pagefind-ui\.js$", "cdn": r"/transformers/"},
+                                       missing, local=r"pagefind/pagefind-ui\.js$|transformers/")
+                page = self.new_page(context)
                 page.goto(self.base + f"/search.html?q={self.term}", wait_until="load")
                 self.assertGreaterEqual(net.hits["pagefind-ui"], 1)   # Firefox asks twice
                 if switch_on("search-filters"):
@@ -215,8 +190,6 @@ class KeywordSearch(unittest.TestCase):
                 if switch_on("semantic-search"):
                     page.click("#search-tab-semantic")
                     self.expect(page.locator("#search-panel-semantic")).to_be_visible()
-                self.assertEqual(errors, [])
-                self.assertEqual(net.unexpected, [])
 
 
 if __name__ == "__main__":

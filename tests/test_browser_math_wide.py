@@ -11,7 +11,7 @@ import mimetypes
 import unittest
 from urllib.parse import urlsplit
 
-from tests._browser import BROWSERS, require_playwright, requires_browser
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._helpers import engine_path
 
 ORIGIN = "http://math.test"
@@ -33,20 +33,11 @@ PAGE = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 
 
 @requires_browser
-class WideInlineMath(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+class WideInlineMath(BrowserCase):
+    SITE = False   # its pages are its own
 
     def open_page(self, browser, width):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 700})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 700})
 
         def answer(route):
             url = urlsplit(route.request.url)
@@ -63,7 +54,7 @@ class WideInlineMath(unittest.TestCase):
                     route.abort()
 
         context.route("**/*", answer)
-        page = context.new_page()
+        page = self.new_page(context)
         page.goto(ORIGIN, wait_until="load")
         page.wait_for_function("window.ozyMath")
         return page

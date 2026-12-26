@@ -30,12 +30,9 @@ import json
 import math
 import re
 import struct
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch
 
@@ -127,29 +124,14 @@ INDEX_FAILED = "Semantic search is unavailable right now — its index could not
 
 @requires_browser
 @requires_switch("semantic-search")
-class SemanticSearch(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-semantic-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class SemanticSearch(BrowserCase):
     def search_page(self, browser: str, model: dict | None = None, path: str = "/search.html",
                     tab: str | None = "semantic", **answers):
         """/search.html with the fakes, the fake model configured by
         `model`, and `tab` saved as the last one used. Every #semantic-status
         text is kept in window.__statuses. At cleanup: no page errors, no
         request that no route answers."""
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 1000})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": 1280, "height": 1000})
         script = f"window.__fakeModel = {json.dumps(model or {})};"
         if tab:
             script += f"try {{ localStorage.setItem('search-tab', '{tab}'); }} catch (e) {{}}"
@@ -162,20 +144,14 @@ class SemanticSearch(unittest.TestCase):
                     .observe(s, {childList: true, characterData: true, subtree: true});
             });"""
         context.add_init_script(script)
-        net = FakeNetwork(context, self.base, ROUTES, ANSWERS,
-                          local=r"data/(?:semantic-index\.bin|semantic-meta\.json"
-                                r"|epistemic-meta\.json|archive-meta\.json)$"
-                                r"|transformers/transformers\.min\.js(?:\?retry=\d+)?$")
+        net = self.new_network(context, ROUTES, ANSWERS,
+                               local=r"data/(?:semantic-index\.bin|semantic-meta\.json"
+                               r"|epistemic-meta\.json|archive-meta\.json)$"
+                               r"|transformers/transformers\.min\.js(?:\?retry=\d+)?$")
         net.answers.update(answers)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
 
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests no route answers")
-        self.addCleanup(clean)
         return page, net
 
     def search(self, page, query: str) -> None:

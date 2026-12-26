@@ -27,12 +27,9 @@ without leaving the reader.
 from __future__ import annotations
 
 import math
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, off_season, require_playwright,
-                            requires_browser, site_server, site_themes)
+from tests._browser import BrowserCase, BROWSERS, off_season, requires_browser, site_themes
 from tests.target import any_page, requires_switch, route
 
 # Where the controls every page has are tried: the essay, where the site
@@ -59,35 +56,17 @@ Object.defineProperty(window, 'localStorage', {configurable: true, get() {
 
 
 @requires_browser
-class SettingsPanel(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-settings-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class SettingsPanel(BrowserCase):
     def open_page(self, browser: str, path: str = PAGE, init: str = "", width: int = 1280,
                   context_setup=None):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 900})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 900})
         # Out of every season (test_browser_seasons), so that nothing stored
         # means no theme, on any date.
         context.clock.set_fixed_time(off_season())
         context.add_init_script(STUBS + init)
         if context_setup:
             context_setup(context)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         return page
 

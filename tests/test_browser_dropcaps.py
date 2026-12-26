@@ -23,12 +23,9 @@ letter's own dropcap; under Reduce Motion it does not animate.
 from __future__ import annotations
 
 import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._helpers import SITE_ROOT, engine_path, site_binary
 from tests.target import routes
 
@@ -63,22 +60,10 @@ PROBE = """async () => {
 
 
 @requires_browser
-class Dropcaps(unittest.TestCase):
+class Dropcaps(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-dropcaps-")))
-        fixtures = tmp / "fixtures"
-        fixtures.mkdir()
-        (fixtures / "initials.html").write_text(cls.fixture_page(), encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), fixtures=fixtures))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {"initials.html": cls.fixture_page()}
 
     @staticmethod
     def fixture_page() -> str:
@@ -93,14 +78,9 @@ class Dropcaps(unittest.TestCase):
                 f'<body><main id="markdownBody">{body}</main></body></html>')
 
     def open_page(self, browser: str, path: str, reduced: bool = False):
-        context = self.browsers[browser].new_context(
-            viewport={"width": 1280, "height": 900},
-            reduced_motion="reduce" if reduced else "no-preference")
-        self.addCleanup(context.close)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        context = self.new_context(browser, viewport={"width": 1280, "height": 900},
+                                   reduced_motion="reduce" if reduced else "no-preference")
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         return page
 

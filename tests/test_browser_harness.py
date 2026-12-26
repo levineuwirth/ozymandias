@@ -19,6 +19,10 @@ the enforcing policy, served with its report log, shows that without the
 guard reports arrive, and with it none does, while the violation is still
 recorded and the policy still enforced.
 
+And the watch every browser test opens its pages under
+(tests/_browser.BrowserCase.new_page): a page whose script throws fails
+the test that opened it, unless the test said the page was meant to.
+
 In Chromium and Firefox.
 
     RUN_BROWSER_TESTS=1 python -m unittest tests.test_browser_harness -v
@@ -28,13 +32,12 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
-from tests._browser import (BROWSERS, HARNESS, check_site, enforcing_csp, harness_constant,
-                            require_playwright, requires_browser, site_server)
+from tests._browser import (BrowserCase, BROWSERS, HARNESS, harness_constant,
+                            requires_browser)
 
 # name: (markup, clipped). Each holds one focusable, #t-<name>; the fixed
 # ones sit apart, so no case covers another's centre.
@@ -106,28 +109,21 @@ def load_lib(out: Path):
 
 
 @requires_browser
-class FocusProbe(unittest.TestCase):
+class FocusProbe(BrowserCase):
+    CSP = False
+
+    @classmethod
+    def fixtures(cls) -> dict[str, str]:
+        return {"probe.html": PAGE.format(cases="\n".join(markup for markup, _ in CASES.values()))}
+
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
+        super().setUpClass()
         cls.info = harness_constant("kbd_run.py", "FOCUS_INFO")
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-harness-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "probe.html").write_text(
-            PAGE.format(cases="\n".join(markup for markup, _ in CASES.values())), encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, fixtures=tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def test_clipped(self) -> None:
         for browser in BROWSERS:
-            page = self.browsers[browser].new_page(viewport={"width": 1000, "height": 800})
-            self.addCleanup(page.close)
+            page = self.new_page(self.new_context(browser, viewport={"width": 1000, "height": 800}))
             page.goto(self.base + "/__fixture/probe.html", wait_until="load")
             for name, (_, clipped) in CASES.items():
                 with self.subTest(browser=browser, case=name):
@@ -150,34 +146,26 @@ VIOLATING = """<!doctype html>
 
 
 @requires_browser
-class ScrollThrough(unittest.TestCase):
+class ScrollThrough(BrowserCase):
     """csp_run clicks and hovers right after lib.scroll_through. On a page with
     scroll-behavior: smooth (base.css) it used to return with the page still
     travelling home, and now and then a click landed beside the slideshow's
     button: a failure of the probe that read as one of the slideshow."""
 
     @classmethod
+    def fixtures(cls) -> dict[str, str]:
+        return {"tall.html": '<!doctype html><html style="scroll-behavior: smooth"><body>'
+                             '<div style="height: 12000px">Tall</div></body></html>'}
+
+    @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-scroll-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "tall.html").write_text(
-            '<!doctype html><html style="scroll-behavior: smooth"><body><div style="height: 12000px">Tall</div></body></html>',
-            encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        cls.lib = load_lib(tmp / "out")
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for browser in BROWSERS:
-            cls.browsers[browser] = getattr(playwright, browser).launch()
-            cls.addClassCleanup(cls.browsers[browser].close)
+        super().setUpClass()
+        cls.lib = load_lib(cls.tmp / "out")
 
     def test_it_returns_with_the_page_at_rest_at_the_top(self) -> None:
-        for browser, launched in self.browsers.items():
+        for browser in BROWSERS:
             with self.subTest(browser=browser):
-                page = launched.new_page(viewport={"width": 1000, "height": 700})
+                page = self.new_page(self.new_context(browser, viewport={"width": 1000, "height": 700}))
                 page.goto(self.base + "/__fixture/tall.html", wait_until="load")
                 self.lib.scroll_through(page, step=2000)
                 self.assertEqual(page.evaluate("scrollY"), 0, "still travelling when it returned")
@@ -185,23 +173,16 @@ class ScrollThrough(unittest.TestCase):
 
 
 @requires_browser
-class ReportGuard(unittest.TestCase):
+class ReportGuard(BrowserCase):
+    @classmethod
+    def fixtures(cls) -> dict[str, str]:
+        return {"violating.html": VIOLATING}
+
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-guard-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "violating.html").write_text(VIOLATING, encoding="utf-8")
-        cls.log = tmp / "csp-reports.jsonl"
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        cls.lib = load_lib(tmp / "out")
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+        super().setUpClass()
+        cls.log = cls.tmp / "csp-reports.jsonl"
+        cls.lib = load_lib(cls.tmp / "out")
 
     def reports(self) -> int:
         if not self.log.exists():
@@ -209,12 +190,11 @@ class ReportGuard(unittest.TestCase):
         return sum('"csp-report"' in line for line in self.log.read_text().splitlines())
 
     def visit(self, browser: str, guarded: bool) -> dict:
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
+        context = self.new_context(browser)
         context.add_init_script(self.lib.CSP_INIT)
         if guarded:
             self.lib.suppress_reports(context)
-        page = context.new_page()
+        page = self.new_page(context)
         page.goto(self.base + "/__fixture/violating.html", wait_until="load")
         page.wait_for_timeout(300)
         return {"violations": page.evaluate("window.__cspv.length"),
@@ -242,6 +222,61 @@ class ReportGuard(unittest.TestCase):
                 self.assertFalse(seen["ran"], "the guard dropped the policy, not its report endpoint")
                 # Firefox sends its reports a moment later: give it time.
                 self.assertEqual(self.wait_for(before, 4), before, "a report reached the log")
+
+
+# The script is a file: the policy the pages are served under blocks an
+# inline one, which would then throw nothing.
+THROWS = '<!doctype html><title>Throws</title><script src="/__fixture/throws.js"></script>'
+
+
+@requires_browser
+class ErrorWatch(BrowserCase):
+    """BrowserCase.new_page fails a test whose page had a script error.
+    Eleven modules' own openers had no such watch (audit 2026-12-24, T-1)."""
+
+    @classmethod
+    def fixtures(cls) -> dict[str, str]:
+        return {"throws.html": THROWS, "throws.js": "throw new Error('boom');\n",
+                "quiet.html": "<!doctype html><title>Quiet</title><p>Quiet.</p>"}
+
+    def outcome(self, page: str, **options):
+        """The result of a test that does nothing but open `page`, run as a
+        test of its own beside this one, on this class's server and browsers."""
+        outer = self
+
+        class Opens(BrowserCase):
+            @classmethod
+            def setUpClass(cls) -> None:   # the outer class's, not another of everything
+                cls.base, cls.browsers = outer.base, outer.browsers
+
+            def test_it(self) -> None:
+                for browser in BROWSERS:
+                    opened = self.new_page(self.new_context(browser), **options)
+                    opened.goto(f"{self.base}/__fixture/{page}", wait_until="load")
+
+        result = unittest.TestResult()
+        unittest.defaultTestLoader.loadTestsFromTestCase(Opens).run(result)
+        self.assertEqual(result.testsRun, 1)
+        return result
+
+    def test_a_script_error_fails_the_test_that_opened_the_page(self) -> None:
+        result = self.outcome("throws.html")
+        self.assertEqual(len(result.failures), len(BROWSERS), result.errors)
+        for _, trace in result.failures:
+            self.assertIn("page errors", trace)
+            self.assertIn("boom", trace)
+
+    def test_a_quiet_page_passes_and_an_unwatched_one_keeps_its_errors(self) -> None:
+        quiet = self.outcome("quiet.html")
+        self.assertEqual((quiet.failures, quiet.errors), ([], []))
+        unwatched = self.outcome("throws.html", watched=False)
+        self.assertEqual((unwatched.failures, unwatched.errors), ([], []))
+        for browser in BROWSERS:
+            with self.subTest(browser=browser):
+                page = self.new_page(self.new_context(browser), watched=False)
+                page.goto(f"{self.base}/__fixture/throws.html", wait_until="load")
+                self.assertEqual(len(self.page_errors(page)), 1)
+                self.assertIn("boom", self.page_errors(page)[0])
 
 
 if __name__ == "__main__":

@@ -17,12 +17,9 @@ Escape and focus return.
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp,
-                            require_playwright, requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch, route
 
 OVERLAY = "#gallery-overlay"
@@ -30,31 +27,16 @@ OVERLAY = "#gallery-overlay"
 
 @requires_switch("math")
 @requires_browser
-class Gallery(unittest.TestCase):
+class Gallery(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
+        super().setUpClass()
         cls.essay = route("essay-gallery")
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-gallery-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def open(self, browser: str):
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 900})
-        self.addCleanup(context.close)
-        net = FakeNetwork(context, self.base, {}, {})   # nothing may leave serve.py
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
-        self.addCleanup(lambda: self.assertEqual(net.unexpected, [], "requests leaving serve.py"))
+        context = self.new_context(browser, viewport={"width": 1280, "height": 900})
+        self.new_network(context, {}, {})   # nothing may leave serve.py
+        page = self.new_page(context)
         page.goto(self.base + self.essay, wait_until="load")
         self.expect(page.locator(".math-focusable .exhibit-expand-btn").first).to_be_attached()
         return page

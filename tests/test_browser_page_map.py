@@ -26,12 +26,10 @@ size and the largest:
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
 from pathlib import Path
 
-from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, requires_browser
 from tests.target import requires_switch
 
 WIDTHS = (1440, 1100, 900, 390)
@@ -123,28 +121,19 @@ def footer_shapes() -> dict[tuple[str, ...], str]:
 
 @requires_switch("tag-map")
 @requires_browser
-class PageMap(unittest.TestCase):
+class PageMap(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
+        super().setUpClass()
         cls.shapes = footer_shapes()
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-page-map-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def measure(self, browser: str, path: str, width: int, text_size: int | None,
                 then=None) -> dict:
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 900})
+        context = self.new_context(browser, viewport={"width": width, "height": 900})
         try:
             if text_size:
                 context.add_init_script(TEXT_SIZE_INIT % text_size)
-            page = context.new_page()
+            page = self.new_page(context)
             page.goto(self.base + path, wait_until="load")
             page.locator(".meta-footer-grid").scroll_into_view_if_needed()
             page.wait_for_timeout(150)

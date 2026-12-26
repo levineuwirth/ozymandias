@@ -38,12 +38,9 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, SITE, FakeNetwork, check_site, enforcing_csp,
-                            require_playwright, requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, requires_browser
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch, route, site_yaml
 
@@ -93,28 +90,16 @@ def deep_page(t: dict) -> int:
 
 @requires_switch("music")
 @requires_browser
-class ScoreReader(unittest.TestCase):
+class ScoreReader(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
+        super().setUpClass()
         # Works by their pages: two with score pages, timing and audio, one
         # with score pages alone.
         cls.work, cls.other, cls.silent = route("score"), route("score-other"), route("score-silent")
         cls.work_timing, cls.other_timing = timing(cls.work), timing(cls.other)
         if len(cls.other_timing["movements"]) < 2:
             raise AssertionError(f"{cls.other} has one movement: score-other needs two or more")
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-score-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            options = {"args": ["--autoplay-policy=no-user-gesture-required"]} if name == "chromium" \
-                else {"firefox_user_prefs": {"media.autoplay.default": 0}}
-            cls.browsers[name] = getattr(playwright, name).launch(**options)
-            cls.addClassCleanup(cls.browsers[name].close)
         cls.silent_because = {}
         for name, browser in cls.browsers.items():
             context = browser.new_context()
@@ -126,6 +111,12 @@ class ScoreReader(unittest.TestCase):
             raise AssertionError(f"Chromium played nothing ({cls.silent_because['chromium']}): "
                                  "its playback checks have no fallback")
 
+    @classmethod
+    def launch_options(cls, name: str) -> dict:
+        """Music plays without a gesture."""
+        return {"args": ["--autoplay-policy=no-user-gesture-required"]} if name == "chromium" \
+            else {"firefox_user_prefs": {"media.autoplay.default": 0}}
+
     def needs_audio(self, browser: str) -> None:
         """Skip a check that needs the music to play where this browser
         cannot play it: Firefox alone (setUpClass holds Chromium to it)."""
@@ -135,23 +126,14 @@ class ScoreReader(unittest.TestCase):
 
     def reader(self, browser: str, work: str, query: str = "", *, touch: bool = False,
                init: str = "", routes: dict | None = None, answers: dict | None = None):
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 800},
-                                                     has_touch=touch)
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": 1280, "height": 800}, has_touch=touch)
         if init:
             context.add_init_script(init)
-        net = FakeNetwork(context, self.base, routes or {}, answers or {},
-                          local=r"music/.+\.svg$" if routes else None)
+        self.new_network(context, routes or {}, answers or {},
+                         local=r"music/.+\.svg$" if routes else None)
         requests = []
         context.on("request", lambda r: requests.append(r.url))
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests leaving serve.py")
-        self.addCleanup(clean)
+        page = self.new_page(context)
         page.goto(f"{self.base}{work}score/{query}", wait_until="load")
         self.rendered(page)
         if work != self.silent:

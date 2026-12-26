@@ -14,14 +14,11 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 import time
 import unittest
-from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, off_season, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, off_season, requires_browser
 from tests.target import requires_switch
 
 LINK = "[data-random]"
@@ -37,27 +34,17 @@ def fallback() -> str:
 
 @requires_browser
 @requires_switch("random")
-class RandomLink(unittest.TestCase):
+class RandomLink(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-random-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
+        super().setUpClass()
         cls.pages = json.loads((SITE / "random-pages.json").read_text(encoding="utf-8"))
         cls.fallback = fallback()
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def home(self, browser: str, *, javascript: bool = True, pages_json=None):
         """The homepage, with /random-pages.json answered by `pages_json`
         (a route handler) when given."""
-        context = self.browsers[browser].new_context(java_script_enabled=javascript)
-        self.addCleanup(context.close)
+        context = self.new_context(browser, java_script_enabled=javascript)
         # Out of every season. A season's stage animates the home page
         # without end, and beside it Playwright failed to attach to a tab
         # opened in the background about half the time (Chromium, in
@@ -65,10 +52,7 @@ class RandomLink(unittest.TestCase):
         context.clock.set_fixed_time(off_season())
         if pages_json:
             context.route("**/random-pages.json", pages_json)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page = self.new_page(context)
         page.goto(self.base + "/", wait_until="networkidle")
         return context, page
 

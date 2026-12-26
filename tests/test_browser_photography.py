@@ -26,12 +26,9 @@ from __future__ import annotations
 
 import base64
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch, route
 
@@ -109,41 +106,19 @@ ENGINE_OWN = """(() => {
 
 
 @requires_browser
-class Photography(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-photography-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class Photography(BrowserCase):
     def open(self, browser: str, path: str, *, width: int = 1280, height: int = 900,
              fakes: dict | None = None, init: str = ""):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": height})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": height})
         if init:
             context.add_init_script(init)
         # Always on: without fakes, any request leaving serve.py is one no
         # route answers, and fails the test.
         fakes = fakes or {}
         local = "|".join(LOCAL[name] for name in fakes if name in LOCAL) or None
-        net = FakeNetwork(context, self.base, {k: v for k, v in ROUTES.items() if k in fakes},
-                          fakes, local=local)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests no route answers")
-        self.addCleanup(clean)
+        net = self.new_network(context, {k: v for k, v in ROUTES.items() if k in fakes},
+                               fakes, local=local)
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         return page, net
 

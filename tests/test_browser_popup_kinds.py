@@ -29,12 +29,9 @@ the footer's at its corner included.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch, route, site_yaml
 
@@ -58,35 +55,12 @@ INSIDE = """() => { const r = document.querySelector('.link-popup').getBoundingC
 
 @requires_browser
 @requires_switch("popups")
-class PopupKinds(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-popup-kinds-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class PopupKinds(BrowserCase):
     def open(self, browser: str, path: str, width: int = 1440):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 900},
-                                                     reduced_motion="reduce")
-        self.addCleanup(context.close)
-        net = FakeNetwork(context, self.base, {"sig": r"\.html\.sig$"},
-                          {"sig": answer(SIGNATURE, "application/pgp-signature")}, local=r".+\.html\.sig$")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests leaving serve.py")
-        self.addCleanup(clean)
+        context = self.new_context(browser, viewport={"width": width, "height": 900}, reduced_motion="reduce")
+        self.new_network(context, {"sig": r"\.html\.sig$"},
+                         {"sig": answer(SIGNATURE, "application/pgp-signature")}, local=r".+\.html\.sig$")
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         return page
 

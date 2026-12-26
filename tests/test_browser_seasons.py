@@ -23,13 +23,10 @@ from __future__ import annotations
 
 import datetime
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from tests import target
-from tests._browser import (BROWSERS, asset_root, check_site, enforcing_csp, off_season, require_playwright,
-                            requires_browser, site_server, site_themes)
+from tests._browser import BrowserCase, BROWSERS, asset_root, off_season, requires_browser, site_themes
 from tests.target import any_page, route
 
 PAGE = any_page()
@@ -43,45 +40,30 @@ def noon(day: datetime.date) -> datetime.datetime:
 
 
 @requires_browser
-class Seasons(unittest.TestCase):
+class Seasons(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
         seasons = target.config()["seasons"]
         if not seasons:
             raise unittest.SkipTest("the site declares no seasons")
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
+        super().setUpClass()
         cls.season = season = seasons[0]
         # A day in its window (its first), and a day out of every window.
         year = datetime.date.today().year
         month, day = (int(n) for n in season["from"].split("-"))
         cls.inside = noon(datetime.date(year if (month, day) != (2, 29) else 2028, month, day))
         cls.outside = off_season()
-        cls.tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-seasons-")))
-        cls.base = cls.enterClassContext(site_server(cls.tmp, enforcing_csp()))
-        cls.playwright = playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def open_page(self, browser: str, when: datetime.datetime, path: str = PAGE,
                   theme: str | None = None, width: int = 1280, reduced: bool = False):
-        context = self.browsers[browser].new_context(
-            viewport={"width": width, "height": 900},
-            reduced_motion="reduce" if reduced else "no-preference")
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 900},
+                                   reduced_motion="reduce" if reduced else "no-preference")
         context.clock.set_fixed_time(when)
         if theme:
             context.add_init_script(
                 f"if (!sessionStorage.seeded) {{ localStorage.setItem('theme', {json.dumps(theme)});"
                 f" sessionStorage.seeded = 1; }}")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         return page
 
@@ -282,15 +264,13 @@ class Seasons(unittest.TestCase):
         headless Firefox keeps overlay scrollbars."""
         if not self.season["script"]:
             self.skipTest("the season has no script: no stage")
-        browser = self.playwright.chromium.launch(ignore_default_args=["--hide-scrollbars"])
-        self.addCleanup(browser.close)
+        self.launch("scrollbars", "chromium", ignore_default_args=["--hide-scrollbars"])
         for dpr in (1, 1.25):
             with self.subTest(device_scale_factor=dpr):
-                context = browser.new_context(viewport={"width": 1440, "height": 900},
-                                              device_scale_factor=dpr)
-                self.addCleanup(context.close)
+                context = self.new_context("scrollbars", viewport={"width": 1440, "height": 900},
+                                           device_scale_factor=dpr)
                 context.clock.set_fixed_time(self.inside)
-                page = context.new_page()
+                page = self.new_page(context)
                 page.goto(self.base + PAGE, wait_until="load")
                 self.expect_stage(page)
                 self.expect(page.locator(SPRITE).first).to_be_attached(timeout=10_000)
@@ -364,11 +344,10 @@ class Seasons(unittest.TestCase):
         })()"""
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context(viewport={"width": 1440, "height": 900})
-                self.addCleanup(context.close)
+                context = self.new_context(browser, viewport={"width": 1440, "height": 900})
                 context.clock.set_fixed_time(self.inside)
                 context.add_init_script(record)
-                page = context.new_page()
+                page = self.new_page(context)
                 page.goto(self.base + PAGE, wait_until="load")
                 self.expect_stage(page)
                 self.expect(page.locator(SPRITE).first).to_be_attached(timeout=10_000)

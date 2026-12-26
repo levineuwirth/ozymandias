@@ -25,12 +25,9 @@ Motion and smoothly otherwise.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import any_page, requires_switch, route, switch_on
 
 PAGE = any_page()
@@ -58,28 +55,12 @@ Object.defineProperty(window, 'localStorage', {configurable: true, get() {
 
 
 @requires_browser
-class SiteHeader(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-nav-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class SiteHeader(BrowserCase):
     def open(self, browser: str, path: str = PAGE, width: int = 1440, *, text_size: int | None = None,
              portals: bool = False, focus: bool = False, reduce: bool = True, init: str = ""):
         """`path` loaded; reduced motion by default, so jumps are not animated."""
-        context = self.browsers[browser].new_context(
-            viewport={"width": width, "height": 900 if width > 500 else 812},
-            reduced_motion="reduce" if reduce else "no-preference")
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 900 if width > 500 else 812},
+                                   reduced_motion="reduce" if reduce else "no-preference")
         seed = ""
         if text_size:
             seed += f"localStorage.setItem('text-size', '{text_size}');"
@@ -91,10 +72,7 @@ class SiteHeader(unittest.TestCase):
             context.add_init_script(f"try {{ {seed} }} catch (e) {{}}")
         if init:
             context.add_init_script(init)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until="load")
         page.evaluate("document.fonts.ready.then(() => true)")
         page.evaluate(FRAMES)

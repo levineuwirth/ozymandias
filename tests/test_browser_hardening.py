@@ -15,12 +15,9 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch, route
 
 FILTER_KEY = "search-filter-state-v2"
@@ -39,35 +36,21 @@ SELECTION_PAGE = """<!doctype html>
 
 
 @requires_browser
-class Hardening(unittest.TestCase):
+class Hardening(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-hardening-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "selection.html").write_text(SELECTION_PAGE, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {"selection.html": SELECTION_PAGE}
 
     def page(self, browser: str, path: str, stored: str | None = None):
         """`path` loaded, with `stored` as the saved search filters; the
         page's errors are checked at cleanup."""
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
+        context = self.new_context(browser)
         if stored is not None:
             context.add_init_script(
                 f"try {{ localStorage.setItem({json.dumps(FILTER_KEY)}, {json.dumps(stored)}); }}"
                 " catch (e) {}")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page = self.new_page(context)
+        errors = self.page_errors(page)
         page.goto(self.base + path, wait_until="networkidle")
         return page, errors
 

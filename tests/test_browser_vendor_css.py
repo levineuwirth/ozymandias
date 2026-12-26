@@ -15,12 +15,9 @@ became MathML written at build time.)
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, imported_beside, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, imported_beside, requires_browser
 
 WRAPPERS = ("leaflet", "pagefind")
 IMPORT = re.compile(r'@import url\("?([^")]+)"?\)\s*layer\(engine\)')
@@ -43,20 +40,7 @@ def first_page_linking(wrapper: str) -> tuple[str, list[str]] | None:
 
 
 @requires_browser
-class VendorStylesheets(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-vendor-css-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class VendorStylesheets(BrowserCase):
     def test_a_wrapper_does_not_hold_back_what_it_imports(self) -> None:
         found = {wrapper: first_page_linking(wrapper) for wrapper in WRAPPERS}
         self.assertTrue(any(found.values()), "no built page links a vendor wrapper")
@@ -67,8 +51,7 @@ class VendorStylesheets(unittest.TestCase):
             self.assertTrue(imported, f"modules/{wrapper}.css imports nothing into the engine's layer")
             for browser in BROWSERS:
                 with self.subTest(wrapper=wrapper, page=path, browser=browser):
-                    context = self.browsers[browser].new_context()
-                    self.addCleanup(context.close)
+                    context = self.new_context(browser)
                     # The map's tiles and the like: nothing leaves serve.py.
                     context.route(re.compile(rf"^(?!{re.escape(self.base)}/)"), lambda route: route.abort())
                     imported_beside(self, context, self.base + path, f"/css/modules/{wrapper}.css", imported)

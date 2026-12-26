@@ -20,6 +20,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -292,6 +293,102 @@ class FakeNetwork:
                 return
         self.unexpected.append(url)
         route.abort()
+
+
+class BrowserCase(unittest.TestCase):
+    """A class of browser tests: what each of them set up for itself, once.
+
+    Forty modules pasted the same class setup (the built site checked,
+    Playwright required and started, serve.py on a free port, a browser of
+    each kind launched and closed), and each wrote its own page opener
+    beside it; eleven of those had lost the watch for script errors, so an
+    exception on their pages failed nothing (audit 2026-12-24, T-1).
+
+    `setUpClass` leaves `cls.tmp` (a directory of the class's own),
+    `cls.base` (serve.py's address), `cls.expect` (Playwright's) and
+    `cls.browsers` (by name, one for each of BROWSERS). A class that needs
+    more extends it and calls `super().setUpClass()` first. A test opens
+    its pages with `new_context` and `new_page`: the context is closed when
+    the test ends, and a script error on the page fails it.
+    """
+
+    #: False in a class that answers its own pages (context.route) or
+    #: serves a site of its own: no `_site` is checked, no server started.
+    SITE = True
+    #: False to serve the pages under no policy at all.
+    CSP = True
+
+    @classmethod
+    def fixtures(cls) -> dict[str, str | bytes]:
+        """Files of the class's own, by name, served under /__fixture/."""
+        return {}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        if cls.SITE:
+            check_site()
+        require_playwright()
+        from playwright.sync_api import expect, sync_playwright
+        cls.expect = staticmethod(expect)
+        cls.tmp = Path(cls.enterClassContext(
+            tempfile.TemporaryDirectory(prefix=f"browser-{cls.__name__.lower()}-")))
+        if cls.SITE:
+            files, fixtures = cls.fixtures(), None
+            if files:
+                fixtures = cls.tmp / "fixtures"
+                fixtures.mkdir()
+                for name, content in files.items():
+                    if isinstance(content, str):
+                        content = content.encode("utf-8")
+                    (fixtures / name).write_bytes(content)
+            cls.base = cls.enterClassContext(
+                site_server(cls.tmp, enforcing_csp() if cls.CSP else None, fixtures))
+        cls.playwright = cls.enterClassContext(sync_playwright())
+        cls.browsers = {}
+        for name in BROWSERS:
+            cls.launch(name, **cls.launch_options(name))
+
+    @classmethod
+    def launch_options(cls, name: str) -> dict:
+        """What `name` is launched with: nothing, unless a class says."""
+        return {}
+
+    @classmethod
+    def launch(cls, name: str, kind: str | None = None, **options) -> None:
+        """A browser of `kind` (`name`'s, by default) as `cls.browsers[name]`,
+        closed with the class."""
+        cls.browsers[name] = getattr(cls.playwright, kind or name).launch(**options)
+        cls.addClassCleanup(cls.browsers[name].close)
+
+    def new_context(self, browser: str, **options):
+        """A context of `browser`'s, closed when the test ends."""
+        context = self.browsers[browser].new_context(**options)
+        self.addCleanup(context.close)
+        return context
+
+    def new_page(self, context, *, watched: bool = True):
+        """A page of `context`. A script error on it fails the test when the
+        test ends; `page_errors` has them sooner. A test whose page is meant
+        to break says `watched=False`, and why."""
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        if watched:
+            self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        self.__dict__.setdefault("_page_errors", {})[page] = errors
+        return page
+
+    def page_errors(self, page) -> list[str]:
+        """The script errors `page` (one of `new_page`'s) has had so far."""
+        return self.__dict__["_page_errors"][page]
+
+    def new_network(self, context, routes: dict, answers: dict, local: str | None = None) -> FakeNetwork:
+        """A FakeNetwork over `context`. A request that leaves serve.py and
+        that no route answers fails the test when the test ends."""
+        net = FakeNetwork(context, self.base, routes, answers, local=local)
+        self.addCleanup(lambda: self.assertEqual(net.unexpected, [], "requests no route answers"))
+        return net
 
 
 BASELINE = BASELINES

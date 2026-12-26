@@ -11,7 +11,7 @@ import mimetypes
 import unittest
 from urllib.parse import quote, urlsplit
 
-from tests._browser import BROWSERS, require_playwright, requires_browser
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._helpers import engine_path
 from tests.target import requires_switch
 from tests.test_browser_annotations import SELECT, STUBS
@@ -32,21 +32,11 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 
 @requires_browser
 @requires_switch("selection-toolbar")
-class EmailSelection(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+class EmailSelection(BrowserCase):
+    SITE = False   # its pages are its own
 
     def fixture(self, browser, width=1280):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 800})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 800})
         context.add_init_script(STUBS)
 
         def answer(route):
@@ -64,10 +54,7 @@ class EmailSelection(unittest.TestCase):
                     route.abort()
 
         context.route("**/*", answer)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page = self.new_page(context)
         page.goto(ORIGIN, wait_until="load")
         return page
 

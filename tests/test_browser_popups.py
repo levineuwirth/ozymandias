@@ -35,13 +35,10 @@ from __future__ import annotations
 import base64
 import html
 import re
-import tempfile
 import unittest
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from tests._browser import (BROWSERS, SITE, FakeNetwork, check_site, enforcing_csp,
-                            require_playwright, requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, FakeNetwork, requires_browser
 from tests._browser import fake_answer as answer
 from tests.fixture_variants import registry
 from tests import target
@@ -269,54 +266,43 @@ def code_ref() -> tuple[str, dict]:
 
 @requires_browser
 @requires_switch("popups")
-class LinkPopups(unittest.TestCase):
+class LinkPopups(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-popups-")))
-        (tmp / "fixtures").mkdir()
+    def fixtures(cls) -> dict[str, str]:
         # A site without the code-refs switch has no snapshot to link.
         link, cls.code = code_ref() if switch_on("code-refs") else ("", {})
+
         def page(providers: str) -> str:
             return PAGE.format(code_ref=link, essay=target.route("essay"), providers=providers)
 
         listed = page(" ".join(registry()["popups"]["providers"]))
         told_nothing = re.sub(r'<meta name="ozy:(?:popup-providers|epistemic-about)"[^>]*>\n', "", page(""))
-        for name, content in (("popups.html", listed), ("popups-wikipedia.html", page("wikipedia")),
-                              ("popups-none.html", told_nothing), ("author-alone.html", AUTHOR_ALONE),
-                              ("popups-code.html", CODE_PAGE.format(essay=target.route("essay")))):
-            (tmp / "fixtures" / name).write_text(content, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
+        return {"popups.html": listed, "popups-wikipedia.html": page("wikipedia"),
+                "popups-none.html": told_nothing, "author-alone.html": AUTHOR_ALONE,
+                "popups-code.html": CODE_PAGE.format(essay=target.route("essay"))}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
         essay = built(target.route("essay")).read_text(encoding="utf-8")
         title = re.search(r'<h1 class="page-title"[^>]*>(.*?)</h1>', essay, re.S)
         cls.essay_title = " ".join(html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).split())
         # Whether the essay has a mark of its own: alone at its head, or
         # nested in a seal or a dial (site.yaml's epistemic-figure).
         cls.essay_marked = 'frontmatter-mark--monogram">' in essay or 'data-mark="authored"' in essay
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def fixture(self, browser: str, path: str = "popups.html", **answers):
         """The fixture page and its FakeNetwork, with `answers` replacing the
         default ones. At cleanup: no page errors, no CSP violations, no
         request that no route answers."""
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 1600})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": 1280, "height": 1600})
         context.add_init_script("""window.__csp = [];
             document.addEventListener('securitypolicyviolation',
                 e => window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI));""")
-        net = FakeNetwork(context, self.base, ROUTES, ANSWERS,
-                          local=r"proxy/|data/annotations\.json|source/__fixture/|__fixture/plain\.txt")
+        net = self.new_network(context, ROUTES, ANSWERS,
+                               local=r"proxy/|data/annotations\.json|source/__fixture/|__fixture/plain\.txt")
         net.answers.update(answers)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page = self.new_page(context)
         page.goto(self.base + f"/__fixture/{path}", wait_until="load")
         # popups.js binds its targets once annotations.json is in.
         self.expect(page.locator("#internal[data-popup-bound]")).to_have_count(1)
@@ -326,9 +312,7 @@ class LinkPopups(unittest.TestCase):
                              "the fixture outgrew its viewport")
 
         def clean():
-            self.assertEqual(errors, [], "page errors")
             self.assertEqual(page.evaluate("window.__csp"), [], "CSP violations")
-            self.assertEqual(net.unexpected, [], "requests no route answers")
         self.addCleanup(clean)
         return page, net
 

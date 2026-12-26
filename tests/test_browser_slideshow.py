@@ -15,12 +15,9 @@ photography-slideshow.js under the enforcing CSP.
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch
 
 CARD = """<figure class="photo-card"><a class="photo-card-link" href="/photography/">
@@ -44,38 +41,22 @@ OPEN = re.compile(r"\bis-open\b")
 
 @requires_switch("photography")
 @requires_browser
-class SlideshowKeyboard(unittest.TestCase):
+class SlideshowKeyboard(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-slideshow-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "slideshow.html").write_text(PAGE, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {"slideshow.html": PAGE}
 
     def opened(self, browser: str, reduced_motion: str = "no-preference"):
         """The fixture with its slideshow just opened (and playing, unless
         reduced motion is asked for). window.__focusedAs records each
         slideshow control's accessible name at the moment it took focus."""
-        context = self.browsers[browser].new_context(reduced_motion=reduced_motion)
-        self.addCleanup(context.close)
+        context = self.new_context(browser, reduced_motion=reduced_motion)
         context.add_init_script("""window.__focusedAs = [];
             document.addEventListener('focusin', e => {
                 if (e.target.closest('.slideshow-overlay'))
                     window.__focusedAs.push(e.target.getAttribute('aria-label'));
             });""")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page = self.new_page(context)
         page.goto(self.base + "/__fixture/slideshow.html", wait_until="networkidle")
         page.click("[data-mode=slideshow]")
         self.expect(page.locator(".slideshow-counter")).to_have_text("1 of 3")

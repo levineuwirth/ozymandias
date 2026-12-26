@@ -17,12 +17,9 @@ is repaired in storage; storage that throws breaks nothing.
 from __future__ import annotations
 
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import optional_route, route
 
 # The pages, asked for in the tests: a list of more cards than the first
@@ -45,32 +42,15 @@ Object.defineProperty(window, 'localStorage', {configurable: true, get() {
 
 
 @requires_browser
-class ListCounts(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-lists-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class ListCounts(BrowserCase):
     def open(self, browser: str, stored: str | None = None, init: str = ""):
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
+        context = self.new_context(browser)
         if stored is not None:
             context.add_init_script(f"if (!sessionStorage.s) {{ localStorage.setItem({json.dumps(KEY)},"
                                     f" {json.dumps(stored)}); sessionStorage.s = 1; }}")
         if init:
             context.add_init_script(init)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + route("list"), wait_until="load")
         return page
 

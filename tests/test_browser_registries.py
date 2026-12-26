@@ -19,12 +19,9 @@ photography-modes.js as the site serves them, then a site script
 from __future__ import annotations
 
 import re
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright, requires_browser,
-                            site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch
 
 PAGE = """<!doctype html>
@@ -95,40 +92,23 @@ window.ozyPhotography.registerMode('masonry', {
 @requires_switch("popups")
 @requires_switch("photography")
 @requires_browser
-class SiteRegistries(unittest.TestCase):
+class SiteRegistries(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-registries-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "page.html").write_text(PAGE, encoding="utf-8")
-        (tmp / "fixtures" / "site.js").write_text(SITE_JS, encoding="utf-8")
-        (tmp / "fixtures" / "replacement.html").write_text(
-            PAGE.replace('/__fixture/site.js', '/__fixture/replacement.js'), encoding="utf-8")
-        (tmp / "fixtures" / "replacement.js").write_text(SITE_JS + REPLACE_MASONRY, encoding="utf-8")
-        (tmp / "fixtures" / "registry.css").write_text('.photo-card { width: 25vw; }', encoding="utf-8")
-        (tmp / "fixtures" / "bare.html").write_text(BARE, encoding="utf-8")
-        (tmp / "fixtures" / "logo.svg").write_text(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>', encoding="utf-8")
-        (tmp / "fixtures" / "photo.svg").write_text(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="40"></svg>', encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {
+            "page.html": PAGE,
+            "site.js": SITE_JS,
+            "replacement.html": PAGE.replace('/__fixture/site.js', '/__fixture/replacement.js'),
+            "replacement.js": SITE_JS + REPLACE_MASONRY,
+            "registry.css": '.photo-card { width: 25vw; }',
+            "bare.html": BARE,
+            "logo.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>',
+            "photo.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="40"></svg>',
+        }
 
     def open_page(self, browser: str, path: str = "page.html"):
-        context = self.browsers[browser].new_context(viewport={"width": 1280, "height": 900})
-        self.addCleanup(context.close)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        context = self.new_context(browser, viewport={"width": 1280, "height": 900})
+        page = self.new_page(context)
         page.goto(self.base + "/__fixture/" + path, wait_until="load")
         return page
 

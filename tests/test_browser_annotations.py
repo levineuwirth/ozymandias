@@ -31,13 +31,10 @@ machine).
 from __future__ import annotations
 
 import json
-import tempfile
 import unittest
-from pathlib import Path
 from urllib.parse import quote
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, page_styles, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, page_styles, requires_browser
 from tests.target import requires_switch
 
 PAGE = """<!doctype html>
@@ -135,39 +132,22 @@ SELECT = """([selector, start, end]) => {
 
 @requires_browser
 @requires_switch("selection-toolbar")
-class Annotations(unittest.TestCase):
+class Annotations(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-annotations-")))
-        (tmp / "fixtures").mkdir()
-        for name, content in variants(PAGE.format(styles=page_styles())).items():
-            (tmp / "fixtures" / name).write_text(content, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return variants(PAGE.format(styles=page_styles()))
 
     def fixture(self, browser: str, stored: str | None = None, width: int = 1280,
                 height: int = 900, path: str = "reading.html"):
         """The reading fixture, with `stored` as the saved highlights if
         given; the page's errors are checked at cleanup."""
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": height})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": height})
         context.add_init_script(STUBS)
         if stored is not None:
             context.add_init_script(f"if (!sessionStorage.getItem('seeded')) {{"
                                     f" localStorage.setItem('{KEY}', {json.dumps(stored)});"
                                     f" sessionStorage.setItem('seeded', '1'); }}")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + f"/__fixture/{path}", wait_until="load")
         return page
 

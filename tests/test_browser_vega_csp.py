@@ -15,7 +15,7 @@ import mimetypes
 import unittest
 from urllib.parse import urlsplit
 
-from tests._browser import BROWSERS, enforcing_csp, require_playwright, requires_browser
+from tests._browser import BrowserCase, BROWSERS, enforcing_csp, requires_browser
 from tests._helpers import engine_path
 
 # https: the policy upgrades insecure requests, and Firefox applies that
@@ -37,21 +37,16 @@ PAGE = ("""<!doctype html><html lang="en"><head><meta charset="utf-8">"""
 @requires_browser
 @unittest.skipUnless(all(engine_path("static/vega/" + n).is_file() for n in VEGA),
                      "Vega not downloaded (tools/download-libraries.sh vega)")
-class VegaUnderCsp(unittest.TestCase):
+class VegaUnderCsp(BrowserCase):
+    SITE = False   # its pages are its own
+
     @classmethod
     def setUpClass(cls):
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+        super().setUpClass()
         cls.csp = enforcing_csp()
 
     def open_page(self, browser):
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
+        context = self.new_context(browser)
 
         def answer(route):
             url = urlsplit(route.request.url)
@@ -69,7 +64,7 @@ class VegaUnderCsp(unittest.TestCase):
                     route.abort()
 
         context.route("**/*", answer)
-        page = context.new_page()
+        page = self.new_page(context)
         page.add_init_script("""window.violations = [];
             document.addEventListener('securitypolicyviolation',
                 e => window.violations.push(e.violatedDirective + ' ' + e.blockedURI));""")

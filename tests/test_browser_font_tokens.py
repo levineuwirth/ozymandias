@@ -11,11 +11,9 @@ figure in those.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import BROWSERS, check_site, enforcing_csp, require_playwright, requires_browser, site_server
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch, route
 
 FACES = """() => [...document.querySelectorAll('.frontmatter-mark--epistemic svg text')]
@@ -30,26 +28,12 @@ def unquoted(value: str) -> str:
 
 @requires_switch("epistemic")
 @requires_browser
-class EpistemicFigureFaces(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-font-tokens-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class EpistemicFigureFaces(BrowserCase):
     def test_the_figure_follows_the_font_tokens(self) -> None:
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context()
-                self.addCleanup(context.close)
-                page = context.new_page()
+                context = self.new_context(browser)
+                page = self.new_page(context)
                 page.goto(self.base + route("essay-peer-reviewed"), wait_until="load")
                 faces = page.evaluate(FACES)
                 if not faces:

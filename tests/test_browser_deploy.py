@@ -31,13 +31,12 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
 
 from tests import fixture_variants
-from tests._browser import BROWSERS, enforcing_csp, require_playwright, requires_browser, site_server
+from tests._browser import BrowserCase, BROWSERS, enforcing_csp, requires_browser, site_server
 from tests._helpers import ENGINE, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary
 
 TOOL = engine_path("tools/asset-versions.py")
@@ -106,12 +105,12 @@ def nginx_cache_control(block: str) -> str:
 
 @requires_cabal
 @requires_browser
-class AcrossADeploy(unittest.TestCase):
+class AcrossADeploy(BrowserCase):
+    SITE = False   # two builds of the fixture site, served below
+
     @classmethod
     def setUpClass(cls) -> None:
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        cls.tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-deploy-")))
+        super().setUpClass()
         cls.before = build(cls.tmp / "before")
         cls.after = build(cls.tmp / "after", rename_namespace)
         cls.docroot = cls.tmp / "www"
@@ -120,11 +119,6 @@ class AcrossADeploy(unittest.TestCase):
         cls.deploy(cls.before)
         cls.csp = enforcing_csp()
         cls.base = cls.enterClassContext(site_server(cls.tmp, cls.csp, root=cls.docroot, cache=True))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     @classmethod
     def deploy(cls, site: Path) -> None:
@@ -181,11 +175,9 @@ class AcrossADeploy(unittest.TestCase):
     def open(self, browser: str):
         """A reader: a page in a context of its own, whose cache lasts as long
         as it does, and what has gone wrong on it."""
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
-        page = context.new_page()
+        context = self.new_context(browser)
+        page = self.new_page(context)   # a script error on it fails the test
         trouble: list[str] = []
-        page.on("pageerror", lambda e: trouble.append(f"error: {e}"))
         # The fixture site has no font files.
         page.on("response", lambda r: trouble.append(f"{r.status}: {r.url}")
                 if r.status >= 400 and r.url.startswith(self.base) and "/fonts/" not in r.url else None)
@@ -321,9 +313,8 @@ class AcrossADeploy(unittest.TestCase):
                                check=True, capture_output=True, text=True)
                 shutil.copy2(self.after / "index.html", docroot / "index.html")
                 with site_server(tmp, self.csp, root=docroot, cache=True) as base:
-                    context = self.browsers[browser].new_context()
-                    self.addCleanup(context.close)
-                    page = context.new_page()
+                    context = self.new_context(browser)
+                    page = self.new_page(context)
                     page.goto(base + HOME, wait_until="load")
                     missing = self.missing(tmp / "csp-reports.jsonl")
                     self.assertIn(f"/assets/{new}/css/core.css", missing)
@@ -345,16 +336,14 @@ class AcrossADeploy(unittest.TestCase):
             with self.subTest(browser=browser):
                 deploy(before)
                 with site_server(tmp, self.csp, root=docroot, cache=True) as base:
-                    context = self.browsers[browser].new_context()
-                    self.addCleanup(context.close)
-                    page = context.new_page()
+                    context = self.new_context(browser)
+                    page = self.new_page(context)
                     # Before the deploy, the page has its date.
                     page.goto(base + NOW, wait_until="load")
                     page.wait_for_function(f"({RELATIVE_DATE}) !== ''")
                     context.close()
-                    context = self.browsers[browser].new_context()
-                    self.addCleanup(context.close)
-                    page = context.new_page()
+                    context = self.new_context(browser)
+                    page = self.new_page(context)
                     page.goto(base + HOME, wait_until="load")
                     deploy(after)
                     # now.js is new; the utilities it looks for are still fresh

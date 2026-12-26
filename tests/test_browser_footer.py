@@ -12,12 +12,9 @@ Served under the enforcing CSP, whose connect-src the fetch must pass.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, SITE, requires_browser
 from tests.target import optional_route, requires_switch, route, switch_on
 
 # Three templates, and the 404 page, which nginx serves for any missing path.
@@ -30,30 +27,19 @@ TIME_TXT = "**/build/time.txt"
 
 @requires_switch("footer-build-time")
 @requires_browser
-class FooterBuildTime(unittest.TestCase):
+class FooterBuildTime(BrowserCase):
     @classmethod
     def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-footer-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
+        super().setUpClass()
         cls.want = (SITE / "build" / "time.txt").read_text(encoding="utf-8").strip()
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
 
     def visit(self, browser: str, path: str, *, javascript: bool = True, time_txt=None):
         """The footer's text on `path` once the page is quiet, the page
         errors, and how many times the page asked for time.txt. `time_txt`,
         if given, answers that request in place of the server."""
-        context = self.browsers[browser].new_context(java_script_enabled=javascript)
-        self.addCleanup(context.close)
-        page = context.new_page()
-        errors, asked = [], []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        context = self.new_context(browser, java_script_enabled=javascript)
+        page = self.new_page(context)
+        errors, asked = self.page_errors(page), []
         page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/build/time.txt") else None)
         if time_txt:
             page.route(TIME_TXT, time_txt)

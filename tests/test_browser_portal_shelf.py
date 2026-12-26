@@ -24,12 +24,9 @@ page under its enforcing policy:
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import requires_switch
 
 STATE = """() => {
@@ -73,26 +70,11 @@ SETTLED = """() => new Promise(done => {
 
 @requires_browser
 @requires_switch("portal-shelf")
-class PortalShelf(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-shelf-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class PortalShelf(BrowserCase):
     def open(self, browser: str, **context):
-        ctx = self.browsers[browser].new_context(**context)
-        self.addCleanup(ctx.close)
-        page = ctx.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        ctx = self.new_context(browser, **context)
+        page = self.new_page(ctx)
+        errors = self.page_errors(page)
         page.goto(self.base + "/")
         page.wait_for_load_state("load")
         return page, errors

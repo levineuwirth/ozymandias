@@ -15,12 +15,9 @@ and nav.js as the site serves them:
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, asset_root, check_site, enforcing_csp, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, asset_root, requires_browser
 
 # The engine's sheets alone, so that the rules under test are the engine's
 # and not a site's own for its header.
@@ -72,32 +69,20 @@ def page(assets: str, banner: str = BANNER, body_class: str = "") -> str:
 
 
 @requires_browser
-class SiteBanner(unittest.TestCase):
+class SiteBanner(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-banner-")))
-        (tmp / "fixtures").mkdir()
+    def fixtures(cls) -> dict[str, str]:
+        files = {"banner.css": CSS}
         for path, banner in (("banner", BANNER), ("bare", "")):
             for body_class in ("", "padded"):
                 name = f"{body_class}-{path}" if body_class else path
-                (tmp / "fixtures" / f"{name}.html").write_text(page(asset_root(), banner, body_class), encoding="utf-8")
-        (tmp / "fixtures" / "banner.css").write_text(CSS, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+                files[f"{name}.html"] = page(asset_root(), banner, body_class)
+        return files
 
     def open_page(self, browser: str, path: str):
-        context = self.browsers[browser].new_context(viewport={"width": 1440, "height": 900})
-        self.addCleanup(context.close)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        context = self.new_context(browser, viewport={"width": 1440, "height": 900})
+        page = self.new_page(context)
+        errors = self.page_errors(page)
         page.goto(f"{self.base}/__fixture/{path}", wait_until="load")
         # nav.js measures at DOMContentLoaded and again as fonts settle.
         page.wait_for_function("document.fonts.status === 'loaded'")

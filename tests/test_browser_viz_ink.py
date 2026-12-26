@@ -16,7 +16,7 @@ import mimetypes
 import unittest
 from urllib.parse import urlsplit
 
-from tests._browser import BROWSERS, require_playwright, requires_browser
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests._helpers import engine_path
 
 ORIGIN = "http://viz.test"
@@ -33,23 +33,16 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 
 
 @requires_browser
-class ChartInk(unittest.TestCase):
+class ChartInk(BrowserCase):
+    SITE = False   # its pages are its own
+
     @classmethod
     def setUpClass(cls):
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-        cls.browsers[RESISTING] = playwright.firefox.launch(
-            firefox_user_prefs={"privacy.resistFingerprinting": True})
-        cls.addClassCleanup(cls.browsers[RESISTING].close)
+        super().setUpClass()
+        cls.launch(RESISTING, "firefox", firefox_user_prefs={"privacy.resistFingerprinting": True})
 
     def open_page(self, browser, extra_css=""):
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
+        context = self.new_context(browser)
 
         def answer(route):
             url = urlsplit(route.request.url)
@@ -66,10 +59,7 @@ class ChartInk(unittest.TestCase):
                     route.abort()
 
         context.route("**/*", answer)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, []))
+        page = self.new_page(context)
         page.goto(ORIGIN, wait_until="load")
         page.wait_for_function("window.drawn")
         return page

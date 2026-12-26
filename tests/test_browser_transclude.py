@@ -24,12 +24,10 @@ formula's tab stop needs, and for no stylesheet.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, FakeNetwork, check_site, enforcing_csp, page_styles,
-                            require_playwright, requires_browser, site_server)
+from tests._browser import (BrowserCase, BROWSERS, page_styles,
+                            requires_browser)
 from tests._browser import fake_answer as answer
 from tests.target import requires_switch
 
@@ -111,46 +109,22 @@ MATH_HOST = """<!doctype html>
 
 @requires_switch("transclusion")
 @requires_browser
-class Transclusion(unittest.TestCase):
+class Transclusion(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-transclude-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "host.html").write_text(HOST, encoding="utf-8")
-        (tmp / "fixtures" / "notes-source.html").write_text(NOTES_SOURCE, encoding="utf-8")
-        (tmp / "fixtures" / "notes-host.html").write_text(
-            NOTES_HOST.format(styles=page_styles()), encoding="utf-8")
-        (tmp / "fixtures" / "code-source.html").write_text(CODE_SOURCE, encoding="utf-8")
-        (tmp / "fixtures" / "code-host.html").write_text(CODE_HOST, encoding="utf-8")
-        (tmp / "fixtures" / "math-source.html").write_text(MATH_SOURCE, encoding="utf-8")
-        (tmp / "fixtures" / "math-host.html").write_text(MATH_HOST, encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {"host.html": HOST, "notes-source.html": NOTES_SOURCE,
+                "notes-host.html": NOTES_HOST.format(styles=page_styles()),
+                "code-source.html": CODE_SOURCE, "code-host.html": CODE_HOST,
+                "math-source.html": MATH_SOURCE, "math-host.html": MATH_HOST}
 
     def host(self, browser: str, a, b):
         """The host page with A and B answered by `a` and `b` (callables
         taking the route); the page's errors and any request leaving
         serve.py are checked at cleanup."""
-        context = self.browsers[browser].new_context()
-        self.addCleanup(context.close)
-        net = FakeNetwork(context, self.base, {"a": r"/__fixture/a\.html$", "b": r"/__fixture/b\.html$"},
-                          {"a": a, "b": b}, local=r"__fixture/[ab]\.html$")
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-
-        def clean():
-            self.assertEqual(errors, [], "page errors")
-            self.assertEqual(net.unexpected, [], "requests leaving serve.py")
-        self.addCleanup(clean)
+        context = self.new_context(browser)
+        net = self.new_network(context, {"a": r"/__fixture/a\.html$", "b": r"/__fixture/b\.html$"},
+                               {"a": a, "b": b}, local=r"__fixture/[ab]\.html$")
+        page = self.new_page(context)
         page.goto(self.base + "/__fixture/host.html", wait_until="load")
         return page, net
 
@@ -200,11 +174,9 @@ class Transclusion(unittest.TestCase):
         # under the name copy.js listens for, gives the block its button.
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context()
-                self.addCleanup(context.close)
-                page = context.new_page()
-                errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
+                context = self.new_context(browser)
+                page = self.new_page(context)
+                errors = self.page_errors(page)
                 page.goto(self.base + "/__fixture/code-host.html", wait_until="load")
                 passage = page.locator("#t-code")
                 self.expect(passage).to_have_class("transclude transclude--loaded")
@@ -219,12 +191,10 @@ class Transclusion(unittest.TestCase):
         # stylesheet is, since the math rules are in every page's.
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context()
-                self.addCleanup(context.close)
-                page = context.new_page()
-                asked, errors = [], []
+                context = self.new_context(browser)
+                page = self.new_page(context)
+                asked, errors = [], self.page_errors(page)
                 page.on("request", lambda r: asked.append(r.url))
-                page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(self.base + "/__fixture/math-host.html", wait_until="load")
                 formula = page.locator("#t-math .from-math math")
                 self.expect(formula).to_be_visible()
@@ -241,11 +211,8 @@ class Transclusion(unittest.TestCase):
         for browser in BROWSERS:
             for width in (1600, 700):
                 with self.subTest(browser=browser, width=width):
-                    context = self.browsers[browser].new_context(viewport={"width": width, "height": 900})
-                    self.addCleanup(context.close)
-                    page = context.new_page()
-                    errors = []
-                    page.on("pageerror", lambda e: errors.append(str(e)))
+                    context = self.new_context(browser, viewport={"width": width, "height": 900})
+                    page = self.new_page(context)
                     page.goto(self.base + "/__fixture/notes-host.html", wait_until="load")
                     passage = page.locator("#t-two")
                     self.expect(passage.locator(".from-two")).to_be_visible()
@@ -288,7 +255,6 @@ class Transclusion(unittest.TestCase):
                         self.expect(sheet).to_contain_text("Note b, of the second section.")
                         page.keyboard.press("Escape")
                         self.expect(link).to_be_focused()
-                    self.assertEqual(errors, [], "page errors")
 
 
 if __name__ == "__main__":

@@ -12,11 +12,9 @@ printer leaves them: none may be all but invisible.
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import BROWSERS, check_site, enforcing_csp, require_playwright, requires_browser, site_server
+from tests._browser import BrowserCase, BROWSERS, requires_browser
 from tests.target import any_page, kind_route
 
 # Pages whose printing has gone wrong, or that set text on ink.
@@ -72,20 +70,7 @@ INK = r"""
 
 
 @requires_browser
-class Paper(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import sync_playwright
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-print-")))
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp()))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
-
+class Paper(BrowserCase):
     def test_no_text_prints_white_on_white(self) -> None:
         paths = {kind: kind_route(kind) for kind in KINDS}
         # The home page stands its portals on a shelf, spines of ink as the
@@ -93,10 +78,9 @@ class Paper(unittest.TestCase):
         paths["home"] = "/"
         for browser in BROWSERS:
             for theme in ("light", "dark"):
-                context = self.browsers[browser].new_context(viewport={"width": 800, "height": 1100})
-                self.addCleanup(context.close)
+                context = self.new_context(browser, viewport={"width": 800, "height": 1100})
                 context.add_init_script(f"localStorage.setItem('theme', '{theme}');")
-                page = context.new_page()
+                page = self.new_page(context)
                 page.emulate_media(media="print")
                 for kind, path in paths.items():
                     if path is None:
@@ -126,9 +110,8 @@ class Paper(unittest.TestCase):
         })"""
         for browser in BROWSERS:
             with self.subTest(browser=browser):
-                context = self.browsers[browser].new_context(viewport={"width": 800, "height": 1100})
-                self.addCleanup(context.close)
-                page = context.new_page()
+                context = self.new_context(browser, viewport={"width": 800, "height": 1100})
+                page = self.new_page(context)
                 page.goto(self.base + any_page(), wait_until="load")
                 page.evaluate(fold)
                 screen = page.evaluate(seen)

@@ -17,12 +17,9 @@ the paper).
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 
-from tests._browser import (BROWSERS, check_site, enforcing_csp, page_styles, require_playwright,
-                            requires_browser, site_server)
+from tests._browser import BrowserCase, BROWSERS, page_styles, requires_browser
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Sections fixture</title>
@@ -48,37 +45,20 @@ FILLER = "\n".join(f"<p>Filler paragraph {i}, long enough to take a line or two 
 KEY = "section-collapsed:/__fixture/sections.html:"
 
 @requires_browser
-class Sections(unittest.TestCase):
+class Sections(BrowserCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        check_site()
-        require_playwright()
-        from playwright.sync_api import expect, sync_playwright
-        cls.expect = staticmethod(expect)
-        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="browser-sections-")))
-        (tmp / "fixtures").mkdir()
-        (tmp / "fixtures" / "sections.html").write_text(
-            PAGE.format(styles=page_styles(), filler=FILLER), encoding="utf-8")
-        cls.base = cls.enterClassContext(site_server(tmp, enforcing_csp(), tmp / "fixtures"))
-        playwright = cls.enterClassContext(sync_playwright())
-        cls.browsers = {}
-        for name in BROWSERS:
-            cls.browsers[name] = getattr(playwright, name).launch()
-            cls.addClassCleanup(cls.browsers[name].close)
+    def fixtures(cls) -> dict[str, str]:
+        return {"sections.html": PAGE.format(styles=page_styles(), filler=FILLER)}
 
     def open(self, browser: str, path: str = "/__fixture/sections.html", width: int = 1600,
              collapsed: tuple[str, ...] = (), wait: str = "load", context_setup=None):
-        context = self.browsers[browser].new_context(viewport={"width": width, "height": 900})
-        self.addCleanup(context.close)
+        context = self.new_context(browser, viewport={"width": width, "height": 900})
         if collapsed:
             context.add_init_script("".join(
                 f"try {{ localStorage.setItem('{KEY}{h}', '1'); }} catch (e) {{}}" for h in collapsed))
         if context_setup:
             context_setup(context)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        self.addCleanup(lambda: self.assertEqual(errors, [], "page errors"))
+        page = self.new_page(context)
         page.goto(self.base + path, wait_until=wait)
         return page
 
