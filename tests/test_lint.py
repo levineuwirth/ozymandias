@@ -89,7 +89,11 @@ class Lint(unittest.TestCase):
                     [*ruff(), "check", "--config", str(ENGINE / "pyproject.toml"), "--no-cache",
                      "--output-format", "concise", *trees],
                     cwd=root, capture_output=True, text=True, timeout=300)
-                self.assertEqual(done.returncode, 0, done.stdout[-4000:] + done.stderr[-2000:])
+                # Which ruff: the one on PATH here and the one CI fetches
+                # are not always one version, and a newer one sees more.
+                version = subprocess.run([*ruff(), "--version"], capture_output=True, text=True, timeout=300)
+                self.assertEqual(done.returncode, 0,
+                                 f"{version.stdout.strip()}:\n" + done.stdout[-4000:] + done.stderr[-2000:])
 
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck not on PATH")
     def test_shell_scripts_pass_shellcheck(self):

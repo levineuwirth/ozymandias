@@ -513,14 +513,14 @@ class Sidenotes(unittest.TestCase):
             with self.subTest(browser=browser):
                 held = []
                 page = self.open(browser, path=footnotes_page(), wait="domcontentloaded",
-                                 context_setup=lambda c: c.route("**/*.woff2", lambda route: held.append(route)))
+                                 context_setup=lambda c: c.route("**/*.woff2", lambda font: held.append(font)))
                 self.expect(page.locator("#markdownBody .footnote-item").first).to_be_visible()
                 self.settled(page)
                 refs = page.evaluate("[...document.querySelectorAll('.sidenote-ref')].map(r => r.offsetTop)")
                 self.assertGreater(len(held), 0, "no web font was requested")
                 self.assertGreaterEqual(len(refs), 3)
-                for route in held:
-                    route.continue_()
+                for font in held:
+                    font.continue_()
                 page.evaluate("document.fonts.ready.then(() => 1)")
                 page.wait_for_load_state("load")
                 self.settled(page)
