@@ -1350,7 +1350,12 @@ class FixtureBuilds(unittest.TestCase):
         # first pass, which these builds do not run.
         post = ("---\ntitle: Weighed\ndate: 2026-03-21\ntags: [notes]\nstatus: Working\n---\n\n"
                 "A post with an epistemic profile.\n")
-        site = self.rebuilt("post-footer", lambda config: config, {"content/blog/weighed.md": post})
+        # A post under a license of its own, and nothing else for a footer:
+        # the statement was in its <head> alone (audit 2026-12-24, H3-2).
+        reserved = ("---\ntitle: Reserved\ndate: 2026-03-22\ntags: [notes]\n"
+                    'license: "All rights reserved"\n---\n\nA post under its own license.\n')
+        site = self.rebuilt("post-footer", lambda config: config,
+                            {"content/blog/weighed.md": post, "content/blog/reserved.md": reserved})
         html = switch_checks.text(site, "blog/weighed.html")
         main_end = html.index("</main>")
         footer = html.index('<section class="page-meta-footer"')
@@ -1360,6 +1365,16 @@ class FixtureBuilds(unittest.TestCase):
         # A section, not a <footer>: outside <main> that would be a second
         # contentinfo landmark beside the site's.
         self.assertNotIn('<footer class="page-meta-footer"', html)
+        self.assertNotIn('id="rights"', html)
+        html = switch_checks.text(site, "blog/reserved.html")
+        footer = html.index('<section class="page-meta-footer"')
+        self.assertGreater(footer, html.index("</main>"))
+        self.assertEqual(html.count('<section class="page-meta-footer"'), 1)
+        record = re.search(r'id="rights">\s*<h2 class="visually-hidden">Rights</h2>\s*<p>(.*?)</p>', html[footer:], re.S)
+        self.assertEqual(record.group(1), "\u00a9 2026 Example Author. All rights reserved.")
+        self.assertEqual(html.count("<section") - html.count("</section>"), 0)
+        # A post with neither has no footer at all.
+        self.assertNotIn("page-meta-footer", switch_checks.text(site, "blog/note-01.html"))
 
     def test_a_footer_s_sections_are_written_once_for_every_page_that_has_them(self):
         # Further reading, bibliography, backlinks and Related were written

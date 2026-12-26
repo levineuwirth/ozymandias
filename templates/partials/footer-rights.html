@@ -1,0 +1,9 @@
+<!-- A page under a license of its own says so at its foot: the essay
+     footer's grid has this, and a blog post's footer, which had the
+     statement in its head alone (audit 2026-12-24, H3-2). -->
+$if(own-license)$
+<div class="meta-footer-section meta-footer-rights" id="rights">
+    <h2 class="visually-hidden">Rights</h2>
+    <p>$if(rights-holder)$$rights-holder$. $endif$$if(own-license-url)$<a href="$own-license-url$" rel="license">$own-license$</a>$else$$own-license$$endif$.$if(license-note)$ $license-note$$endif$</p>
+</div>
+$endif$

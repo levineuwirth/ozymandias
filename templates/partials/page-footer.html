@@ -36,12 +36,7 @@ $partial("templates/partials/footer-sections.html")$
         </div>
         $endif$
 
-        $if(own-license)$
-        <div class="meta-footer-section meta-footer-rights" id="rights">
-            <h2 class="visually-hidden">Rights</h2>
-            <p>$if(rights-holder)$$rights-holder$. $endif$$if(own-license-url)$<a href="$own-license-url$" rel="license">$own-license$</a>$else$$own-license$$endif$.$if(license-note)$ $license-note$$endif$</p>
-        </div>
-        $endif$
+$partial("templates/partials/footer-rights.html")$
 
     </div>
 

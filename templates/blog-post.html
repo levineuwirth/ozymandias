@@ -24,14 +24,17 @@ $else$$if(bibliography)$<section class="page-meta-footer" aria-label="About this
 $else$$if(backlinks)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
 $else$$if(similar-links)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
 $else$$if(has-epistemic)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
-$endif$$endif$$endif$$endif$$endif$
+$else$$if(own-license)$<section class="page-meta-footer" aria-label="About this page" data-pagefind-ignore="all">
+$endif$$endif$$endif$$endif$$endif$$endif$
 $partial("templates/partials/footer-sections.html")$
 $if(has-epistemic)$
     $partial("templates/partials/epistemic-record.html")$
 $endif$
+$partial("templates/partials/footer-rights.html")$
 $if(further-reading-refs)$</section>
 $else$$if(bibliography)$</section>
 $else$$if(backlinks)$</section>
 $else$$if(similar-links)$</section>
 $else$$if(has-epistemic)$</section>
-$endif$$endif$$endif$$endif$$endif$
+$else$$if(own-license)$</section>
+$endif$$endif$$endif$$endif$$endif$$endif$
