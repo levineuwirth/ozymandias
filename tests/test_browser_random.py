@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, require_playwright,
+from tests._browser import (BROWSERS, SITE, check_site, enforcing_csp, off_season, require_playwright,
                             requires_browser, site_server)
 from tests.target import requires_switch
 
@@ -57,6 +57,12 @@ class RandomLink(unittest.TestCase):
         (a route handler) when given."""
         context = self.browsers[browser].new_context(java_script_enabled=javascript)
         self.addCleanup(context.close)
+        # Out of every season. A season's stage animates the home page
+        # without end, and Playwright does not finish attaching to a tab
+        # opened in the background beside it: the browser loads the page,
+        # and the new tab's "page" event never comes (Chromium, about half
+        # the runs in December).
+        context.clock.set_fixed_time(off_season())
         if pages_json:
             context.route("**/random-pages.json", pages_json)
         page = context.new_page()
