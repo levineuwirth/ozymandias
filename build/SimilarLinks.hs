@@ -20,7 +20,6 @@ import qualified Data.Aeson                 as Aeson
 import           Hakyll
 import           Config                     (loadConfig, switchOn)
 import           FooterData                 (footerEntries, maxRelated)
-import           Utils                      (isPdfUrl, pdfViewerUrl)
 
 -- ---------------------------------------------------------------------------
 -- JSON schema
@@ -53,7 +52,7 @@ similarLinksField = field "similar-links" $ \item -> do
     entries <- if switchOn cfg "similar-links" then footerEntries "related" item else return []
     if null entries
         then fail "no similar links"
-        else return (renderSimilarLinks (switchOn cfg "pdf-viewer") (take maxRelated entries))
+        else return (renderSimilarLinks (take maxRelated entries))
 
 -- ---------------------------------------------------------------------------
 -- HTML rendering
@@ -62,45 +61,24 @@ similarLinksField = field "similar-links" $ \item -> do
 -- | Render the Related block. Each anchor gets:
 --   * @class="similar-link"@ — whitelist for popups.js so the default
 --     footer-exclusion does not fire (content preview on hover).
---   * @data-link-icon@ / @data-link-icon-type@ — page or document icon,
---     rendered via the existing a[data-link-icon] mask-image system in
+--   * @data-link-icon@ / @data-link-icon-type@ — the page icon, rendered
+--     via the existing a[data-link-icon] mask-image system in
 --     typography.css.
---   * For PDFs: @class="pdf-link"@ + @data-pdf-src@ + href rewritten to
---     the PDF.js viewer, matching the rest of the site. The pdfContent
---     provider in popups.js binds on @.pdf-link[data-pdf-src]@. Without
---     the pdf-viewer switch there is no viewer, and the link is to the PDF
---     itself, as a body link's is ('Filters.Links.pdfViewerTarget'): it
---     went to a viewer page that was not built (audit 2026-12-08, H02).
-renderSimilarLinks :: Bool -> [SimilarEntry] -> String
-renderSimilarLinks viewer entries =
+--
+--   Every entry is a page: @tools/embed.py@, which writes the list, walks
+--   the built @.html@ files. A branch here rendered a PDF entry as a
+--   viewer link, by its own copy of 'Filters.Links.pdfViewerTarget'; no
+--   entry could reach it (audit 2026-12-24, H3-4).
+renderSimilarLinks :: [SimilarEntry] -> String
+renderSimilarLinks entries =
     "<ul class=\"similar-links-list\">\n"
     ++ concatMap renderOne entries
     ++ "</ul>"
   where
-    renderOne se
-        | isPdfUrl (seUrl se) = renderPdf se
-        | otherwise           = renderPage se
-
-    renderPage se =
+    renderOne se =
         "<li class=\"similar-links-item\">"
         ++ "<a class=\"similar-link\""
         ++ " href=\"" ++ escapeHtml (seUrl se) ++ "\""
         ++ " data-link-icon=\"internal\" data-link-icon-type=\"svg\">"
         ++ escapeHtml (seTitle se)
         ++ "</a></li>\n"
-
-    renderPdf se =
-        -- The PDF path becomes the @file=@ query value ('pdfViewerUrl'
-        -- encodes what would break it), then HTML-escaped for the
-        -- attribute. A @#page=N@ fragment stays a fragment of the viewer
-        -- URL itself — PDF.js reads it from location.hash.
-        let raw          = seUrl se
-            (path, frag) = break (== '#') raw
-            viewerUrl    = escapeHtml ((if viewer then pdfViewerUrl path else path) ++ frag)
-        in  "<li class=\"similar-links-item\">"
-            ++ "<a class=\"similar-link pdf-link\""
-            ++ " href=\"" ++ viewerUrl ++ "\""
-            ++ " data-pdf-src=\"" ++ escapeHtml raw ++ "\""
-            ++ " data-link-icon=\"document\" data-link-icon-type=\"svg\">"
-            ++ escapeHtml (seTitle se)
-            ++ "</a></li>\n"
