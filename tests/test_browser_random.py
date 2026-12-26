@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -58,10 +59,9 @@ class RandomLink(unittest.TestCase):
         context = self.browsers[browser].new_context(java_script_enabled=javascript)
         self.addCleanup(context.close)
         # Out of every season. A season's stage animates the home page
-        # without end, and Playwright does not finish attaching to a tab
-        # opened in the background beside it: the browser loads the page,
-        # and the new tab's "page" event never comes (Chromium, about half
-        # the runs in December).
+        # without end, and beside it Playwright failed to attach to a tab
+        # opened in the background about half the time (Chromium, in
+        # December; see `new_tab_in_chromium` for what is left of it).
         context.clock.set_fixed_time(off_season())
         if pages_json:
             context.route("**/random-pages.json", pages_json)
@@ -135,14 +135,44 @@ class RandomLink(unittest.TestCase):
         for browser in BROWSERS:
             with self.subTest(browser=browser):
                 context, page = self.home(browser)
-                with context.expect_page(timeout=10000) as opened:
-                    page.click(LINK, modifiers=["ControlOrMeta"])
-                tab = opened.value
-                # A new tab starts at about:blank: its load state can be that
-                # page's, before it navigates.
-                tab.wait_for_url(f"**{self.fallback}", timeout=10000)
-                self.assertEqual(urlsplit(tab.url).path, self.fallback)
+                if browser == "chromium":
+                    self.assertEqual(self.new_tab_in_chromium(page), self.fallback)
+                else:
+                    with context.expect_page(timeout=10000) as opened:
+                        page.click(LINK, modifiers=["ControlOrMeta"])
+                    tab = opened.value
+                    # A new tab starts at about:blank: its load state can be
+                    # that page's, before it navigates.
+                    tab.wait_for_url(f"**{self.fallback}", timeout=10000)
+                    self.assertEqual(urlsplit(tab.url).path, self.fallback)
                 self.assertEqual(urlsplit(page.url).path, "/")
+
+    def new_tab_in_chromium(self, page) -> str:
+        """Ctrl-click the link, and the path of the tab Chromium opened, read
+        from the browser's own list of tabs. Playwright attaches to a tab
+        opened in the background, and now and then does not finish: the tab
+        is there, at the link's address, and its "page" event never comes
+        (1 run in 24 alone, 2 in 11 with the module; a season's stage on the
+        home page made it half, which is why `home` is out of season)."""
+        session = self.browsers["chromium"].new_browser_cdp_session()
+        self.addCleanup(session.detach)
+
+        def tabs() -> dict[str, str]:
+            return {t["targetId"]: urlsplit(t["url"]).path
+                    for t in session.send("Target.getTargets")["targetInfos"] if t["type"] == "page"}
+
+        before = tabs()
+        page.click(LINK, modifiers=["ControlOrMeta"])
+        deadline = time.monotonic() + 10
+        while True:
+            opened = {tab: path for tab, path in tabs().items() if tab not in before}
+            if self.fallback in opened.values():
+                return self.fallback
+            if time.monotonic() > deadline:
+                self.assertEqual(len(opened), 1, f"Ctrl-click opened {opened}, not one new tab")
+                return next(iter(opened.values()))
+            # Not time.sleep: it would hold Playwright's own event loop.
+            page.wait_for_timeout(100)
 
 
 if __name__ == "__main__":
