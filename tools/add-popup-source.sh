@@ -290,7 +290,7 @@ cat <<EOF
   4. Add static/images/link-icons/$NAME.svg — used by both the inline
      link icon and the popup source label. Monochrome SVG, currentColor.
 
-  5. In build/Filters/Links.hs: add a clause to \`domainIcon\` so links
+  5. In build/Filters/Links.hs: add a clause to \`iconForHost\` so links
      to this source get data-link-icon="$NAME" at build time.
 
   6. In the site's site.yaml: add $NAME to \`popup-providers:\`. An

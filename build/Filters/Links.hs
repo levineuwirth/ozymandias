@@ -3,11 +3,12 @@
 -- | External link classification.
 --
 --   Walks all @Link@ inlines and:
---   * Adds @class="link-external"@ to any link whose URL starts with
---     @http://@ or @https://@ and is not on the site's own domain.
---   * Adds @data-link-icon@ / @data-link-icon-type@ attributes for
---     per-domain brand icons (see 'domainIcon' for the full list).
---   * Adds @target="_blank" rel="noopener noreferrer"@ to external links.
+--   * Adds @class="link-external"@ to any link to another host
+--     ('HtmlUrls.linkTarget' says which those are), with
+--     @target="_blank" rel="noopener noreferrer"@ and the host's brand
+--     icon in @data-link-icon@ (see 'iconForHost' for the full list).
+--   * Adds @class="link-internal"@ and the site's own icon to a link to
+--     a page or a file of this site.
 module Filters.Links (apply, pdfViewerTarget) where
 
 import           Data.Text            (Text)
@@ -16,6 +17,7 @@ import           Text.Pandoc.Definition
 import           Text.Pandoc.Shared   (stringify)
 import           Text.Pandoc.Walk     (walk)
 import           Config               (SiteConfig (..), siteOwnHosts, switchOn)
+import           HtmlUrls             (LinkTarget (..), linkTarget)
 import           Utils                (isPdfUrl, pdfViewerUrl)
 
 -- | Apply link classification to the entire document.
@@ -116,80 +118,41 @@ classifyLink _ l@(Link (_, classes, _) _ _)
     -- pass; without this guard they would be double-classified as
     -- internal page links.
     | "pdf-link" `elem` classes = l
-classifyLink cfg (Link (ident, classes, kvs) ils (url, title))
-    | isExternal cfg url =
-        let icon     = domainIcon cfg url
-            classes' = classes ++ ["link-external"]
-            kvs'     = kvs
-                       ++ [("target",             "_blank")]
-                       ++ [("rel",                "noopener noreferrer")]
-                       ++ [("data-link-icon",      icon)]
-                       ++ [("data-link-icon-type", "svg")]
-        in  Link (ident, classes', kvs') ils (url, title)
-    | isInternalPage url =
-        let classes' = classes ++ ["link-internal"]
-            kvs'     = kvs
-                       ++ [("data-link-icon",      "internal")]
-                       ++ [("data-link-icon-type", "svg")]
-        in  Link (ident, classes', kvs') ils (url, title)
+classifyLink cfg (Link (ident, classes, kvs) ils (url, title)) =
+    case linkTarget (siteOwnHosts cfg) (T.unpack url) of
+        OtherHost host -> marked "link-external"
+                              [ ("target",              "_blank")
+                              , ("rel",                 "noopener noreferrer")
+                              , ("data-link-icon",      iconForHost cfg (T.pack host))
+                              , ("data-link-icon-type", "svg") ]
+        SitePage _     -> internal
+        SiteFile _     -> internal
+        -- A fragment or a query of the page itself, and mailto: and its
+        -- like, are left as written.
+        SamePage       -> unmarked
+        OtherScheme    -> unmarked
+  where
+    unmarked     = Link (ident, classes, kvs) ils (url, title)
+    marked c new = Link (ident, classes ++ [c], kvs ++ new) ils (url, title)
+    -- The site's own, a page or a file: its address written whole
+    -- (@https:\/\/host\/x@ on the configured host, with or without
+    -- @www.@) is as much the site's as a path is. A sibling subdomain such
+    -- as the forge is another host, and gets its brand icon.
+    internal     = marked "link-internal"
+                       [ ("data-link-icon",      "internal")
+                       , ("data-link-icon-type", "svg") ]
 classifyLink _ x = x
 
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
 
--- | True if the URL is a root-relative or relative path to another page
---   (not an anchor-only link like @#section@ or @#ref-foo@).
-isInternalPage :: Text -> Bool
-isInternalPage url
-    | T.null url                  = False
-    | "#" `T.isPrefixOf` url      = False   -- anchor-only
-    | "mailto:" `T.isPrefixOf` url = False
-    | "http://"  `T.isPrefixOf` url = False  -- handled by isExternal
-    | "https://" `T.isPrefixOf` url = False
-    | otherwise                    = True
-
--- | True if the URL points outside the site's content host.
---
---   Only the configured host, with and without @www.@ ('siteOwnHosts'),
---   counts as the content site itself. Sibling subdomains like the configured forge host are
---   distinct services and are classified as external so they receive their
---   brand icon, @target=_blank@, and @rel=noopener noreferrer@.
---
---   Uses strict hostname comparison rather than substring matching, so a
---   hostile lookalike like @example.org.attacker.com@ is also
---   correctly classified as external.
-isExternal :: SiteConfig -> Text -> Bool
-isExternal cfg url =
-    case extractHost url of
-        Nothing   -> False
-        Just host -> host `notElem` map T.pack (siteOwnHosts cfg)
-
--- | Extract the lowercased hostname from an absolute http(s) URL,
---   stripping any userinfo (@user:pass\@@) and port. Returns 'Nothing'
---   for non-http(s) URLs (relative paths, mailto:, etc.).
-extractHost :: Text -> Maybe Text
-extractHost url
-    | Just rest <- T.stripPrefix "https://" url = Just (hostOf rest)
-    | Just rest <- T.stripPrefix "http://"  url = Just (hostOf rest)
-    | otherwise                                  = Nothing
-  where
-    hostOf rest =
-        let authority = T.takeWhile (\c -> c /= '/' && c /= '?' && c /= '#') rest
-            -- 'T.breakOnEnd' yields the segment after the last @\@@, or
-            -- the whole authority when there is no userinfo.
-            (_, hostPort) = T.breakOnEnd "@" authority
-            host          = T.takeWhile (/= ':') hostPort
-        in  T.toLower host
-
--- | Icon name for the link, matching a file in /images/link-icons/<name>.svg.
+-- | Icon name for a link to @host@, matching a file in
+--   /images/link-icons/<name>.svg.
 --
 --   Matches on the URL's host only, never on the full URL — a path like
 --   @https://example.org/why-x.com-failed@ must not get the Twitter
---   icon. URLs with no extractable host get the generic icon.
-domainIcon :: SiteConfig -> Text -> Text
-domainIcon cfg url = maybe "external" (iconForHost cfg) (extractHost url)
-
+--   icon. A host with no icon of its own gets the generic one.
 iconForHost :: SiteConfig -> Text -> Text
 iconForHost cfg host
     -- Scholarly / reference

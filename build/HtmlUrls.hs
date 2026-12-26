@@ -19,11 +19,13 @@ module HtmlUrls
     , relativizeUrlsWith
     , isRelative
     , resolveAgainst
+    , LinkTarget (..)
+    , linkTarget
     ) where
 
 import           Data.Char       (isAlpha, isAlphaNum, isSpace, ord, toLower)
 import           Data.List       (intercalate, isPrefixOf, isSuffixOf)
-import           Data.Maybe      (fromMaybe, isNothing)
+import           Data.Maybe      (fromMaybe, isNothing, listToMaybe)
 import qualified Data.Text       as T
 import           Text.Pandoc.XML (fromEntities)
 
@@ -157,10 +159,65 @@ isRelative :: String -> Bool
 isRelative url = case url of
     []      -> False
     (c : _) -> c `notElem` "/#?" && not (hasScheme url)
+
+-- | Does the URL begin with a scheme (@https:@, @mailto:@, @tel:@)?
+hasScheme :: String -> Bool
+hasScheme u = case span (\c -> isAlphaNum c || c `elem` "+-.") u of
+    (c : _, ':' : _) -> isAlpha c
+    _                -> False
+
+-- | What a link points at, as this site sees it.
+data LinkTarget
+    = SamePage           -- ^ the page the link is on: nothing, a fragment, or a query of it
+    | SitePage String    -- ^ a page of this site, by the reference that names it
+    | SiteFile String    -- ^ a file of this site that is no page
+    | OtherHost String   -- ^ another host's, by its name in lower case
+    | OtherScheme        -- ^ @mailto:@, @tel:@ and the rest: no address on the web
+    deriving (Eq, Show)
+
+-- | 'LinkTarget' for a link's URL, given the site's own hosts
+--   ('Config.siteOwnHosts').
+--
+--   "Filters.Links" (which links get the site's mark, which another
+--   host's) and "Backlinks" (which links join the graph of pages) each
+--   had a test of their own, and the two disagreed (audit 2026-12-24,
+--   H3-3): the site's own address written whole was a page to neither, a
+--   data file beside a page was a page to both, and @\/\/host\/x@, @tel:@
+--   and @?view=x@ were pages to the first alone.
+--
+--   The site's own absolute URL is a reference like any other, and comes
+--   back as the rooted one it amounts to, query and fragment kept. A
+--   reference names a page unless its last name, before any query or
+--   fragment, has an extension other than @.html@: @\/essays\/a\/@,
+--   @..\/b@ and @c.html#d@ are pages, @data.csv@ and @\/a.pdf#page=5@
+--   files. (A page whose own name has a dot in it must be linked with its
+--   @.html@.) Hosts are compared whole and in lower case, without
+--   userinfo or port, so @example.org.attacker.example@ is not
+--   @example.org@.
+linkTarget :: [String] -> String -> LinkTarget
+linkTarget ownHosts url
+    | null url || head url `elem` "#?"  = SamePage
+    | Just (host, rest) <- hostAndRest  = if host `elem` ownHosts then onSite (rooted rest)
+                                          else OtherHost host
+    | hasScheme url                     = OtherScheme
+    | otherwise                         = onSite url
   where
-    hasScheme u = case span (\c -> isAlphaNum c || c `elem` "+-.") u of
-        (c : _, ':' : _) -> isAlpha c
-        _                -> False
+    onSite ref | namesPage ref = SitePage ref
+               | otherwise     = SiteFile ref
+    rooted rest = if "/" `isPrefixOf` rest then rest else '/' : rest
+    -- An http(s) or protocol-relative URL's host and what follows it.
+    hostAndRest = do
+        after <- listToMaybe [ drop (length scheme) url
+                             | scheme <- ["https://", "http://", "//"]
+                             , map toLower (take (length scheme) url) == scheme ]
+        let (authority, rest) = break (`elem` "/?#") after
+            hostPort          = reverse (takeWhile (/= '@') (reverse authority))
+        Just (map toLower (takeWhile (/= ':') hostPort), rest)
+    namesPage ref =
+        let name = reverse (takeWhile (/= '/') (reverse (takeWhile (`notElem` "?#") ref)))
+        in  name `elem` ["", ".", ".."] || case break (== '.') (reverse name) of
+                (_, [])   -> True
+                (ext, _)  -> map toLower (reverse ext) == "html"
 
 -- | A relative reference from a page whose directory is at @base@ (a URL
 --   or a path ending in a slash), with @.@ and @..@ taken out of the

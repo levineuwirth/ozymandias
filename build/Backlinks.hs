@@ -36,7 +36,7 @@ module Backlinks
 import           Data.List                  (isInfixOf, isPrefixOf, nub, nubBy, partition,
                                              sortBy, stripPrefix)
 import           Data.Ord                   (comparing)
-import           Data.Maybe                 (fromMaybe)
+import           Data.Maybe                 (fromMaybe, mapMaybe)
 import qualified Data.Map.Strict            as Map
 import qualified Data.Text                  as T
 import qualified Data.Text.Lazy             as TL
@@ -54,9 +54,9 @@ import           Text.Pandoc.Options        (WriterOptions (..))
 import           Text.Pandoc.Walk           (query, walk)
 import           Hakyll
 import           System.FilePath            (takeDirectory)
-import           HtmlUrls                   (attributeValues, isRelative, mapUrlsRead,
-                                             resolveAgainst)
-import           Config                     (SiteConfig, loadConfig, switchOn)
+import           HtmlUrls                   (LinkTarget (..), attributeValues, isRelative, linkTarget,
+                                             mapUrlsRead, resolveAgainst)
+import           Config                     (SiteConfig, loadConfig, siteOwnHosts, switchOn)
 import           PandocOptions              (withMath)
 import           Compilers                  (readerOpts, writerOpts)
 import           Filters                    (preprocessSource)
@@ -142,33 +142,25 @@ contextWriterOpts = writerOpts
 -- Context extraction
 -- ---------------------------------------------------------------------------
 
--- | URL filter: skip external links, pseudo-schemes, anchor-only fragments,
--- and static-asset paths.
-isPageLink :: T.Text -> Bool
-isPageLink u
-    -- An archived external URL is kept regardless of scheme or extension:
-    -- pass 2 inverts it to its /archive/<slug>/ page.
-    | isArchived = True
-    | otherwise  =
-        not (T.isPrefixOf "http://"  u) &&
-        not (T.isPrefixOf "https://" u) &&
-        -- protocol-relative //host/path is external, not a page path
-        not (T.isPrefixOf "//"       u) &&
-        not (T.isPrefixOf "#"        u) &&
-        -- a query of the page itself, as a fragment is
-        not (T.isPrefixOf "?"        u) &&
-        not (T.isPrefixOf "mailto:"  u) &&
-        not (T.isPrefixOf "tel:"     u) &&
-        not (T.null u) &&
-        not (hasStaticExt u)
-  where
-    isArchived = case archiveSlugFor u of
-                     Just _  -> True
-                     Nothing -> False
-    staticExts = [".pdf",".svg",".png",".jpg",".jpeg",".webp",
-                  ".mp3",".mp4",".woff2",".woff",".ttf",".ico",
-                  ".json",".asc",".xml",".gz",".zip"]
-    hasStaticExt x = any (`T.isSuffixOf` T.toLower x) staticExts
+-- | The page a link joins in the graph, as the reference that names it;
+-- 'Nothing' for a link that joins none. @ownHosts@ are the site's
+-- ('Config.siteOwnHosts').
+--
+-- A page of this site is what 'HtmlUrls.linkTarget' calls one, which is
+-- also what "Filters.Links" marks as the site's own: the two had a test
+-- each, and this one counted a script or a table of data beside a page
+-- (@tool.py@, @data.csv@) as a page, and lost the site's own address
+-- written whole (audit 2026-12-24, H3-3). That address comes back as the
+-- rooted reference it amounts to, which is what the graph keys.
+--
+-- An archived external URL is kept whatever its host or extension:
+-- pass 2 inverts it to its /archive/<slug>/ page.
+pageLink :: [String] -> T.Text -> Maybe T.Text
+pageLink ownHosts u
+    | Just _ <- archiveSlugFor u = Just u
+    | otherwise = case linkTarget ownHosts (T.unpack u) of
+        SitePage ref -> Just (T.pack ref)
+        _            -> Nothing
 
 -- | Render a list of inlines to an HTML fragment string.
 -- Uses Plain (not Para) to avoid a wrapping <p> — callers add their own.
@@ -242,16 +234,18 @@ splitSentences = go []
 -- | Extract @LinkEntry@ records from a Pandoc document.
 -- For every internal link in a paragraph, emit an entry carrying the HTML
 -- of the sentence containing the link (default display) and the HTML of
--- the full paragraph (hover/popup context). @keyOf@ gives a link's URL as
--- the graph keys it and @rebase@ an excerpt's HTML as it is quoted (both
+-- the full paragraph (hover/popup context). @pageOf@ says which links are
+-- to pages ('pageLink'), @keyOf@ gives such a link's URL as the graph keys
+-- it and @rebase@ an excerpt's HTML as it is quoted (both
 -- 'resolveFromPage').
 -- Recurses into Div, BlockQuote, BulletList, OrderedList, and
 -- DefinitionList. @Plain@ matters as much as @Para@: Pandoc renders
 -- tight list items (the default @- item@ Markdown form) as @Plain@
 -- blocks, so without it every link written in a tight list would be
 -- invisible to the backlinks system.
-extractLinksWithContext :: (T.Text -> T.Text) -> (String -> String) -> Pandoc -> [LinkEntry]
-extractLinksWithContext keyOf rebase (Pandoc _ blocks) = concatMap go blocks
+extractLinksWithContext :: (T.Text -> Maybe T.Text) -> (T.Text -> T.Text) -> (String -> String)
+                        -> Pandoc -> [LinkEntry]
+extractLinksWithContext pageOf keyOf rebase (Pandoc _ blocks) = concatMap go blocks
   where
     go :: Block -> [LinkEntry]
     go (Para inlines)         = paraEntries inlines
@@ -275,7 +269,7 @@ extractLinksWithContext keyOf rebase (Pandoc _ blocks) = concatMap go blocks
 
     sentenceEntries :: String -> [Inline] -> [LinkEntry]
     sentenceEntries paraHtml sentence =
-        let urls = map keyOf (filter isPageLink (query getUrl sentence))
+        let urls = map keyOf (mapMaybe pageOf (query getUrl sentence))
         in  if null urls then []
             else
                 let sentHtml = rebase (renderInlines sentence)
@@ -302,7 +296,8 @@ linksCompiler = do
     let keyOf   = maybe id (\r -> T.pack . resolveFromPage r . T.unpack) mRoute
         rebase  = maybe id rebaseExcerpt mRoute
         entries = nubBy sameEntry
-                        (extractLinksWithContext keyOf rebase (itemBody pandocItem))
+                        (extractLinksWithContext (pageLink (siteOwnHosts cfg)) keyOf rebase
+                                                 (itemBody pandocItem))
     makeItem . TL.unpack . TLE.decodeUtf8 . Aeson.encode $ entries
   where
     sameEntry a b =
@@ -336,7 +331,7 @@ resolveFromPage pageRoute u
 --
 -- A fragment points at the page the excerpt was quoted from. Written there
 -- as @[(H1)](#cloud-h1)@, it would otherwise name an anchor the quoting
--- page does not have. 'isPageLink' already keeps such links out of the
+-- page does not have. 'pageLink' already keeps such links out of the
 -- backlinks graph; this keeps them working inside the quote.
 -- tools/check-site.py (link-fragments) fails the build on any that slip
 -- through. A fragment the excerpt defines itself stays put: the anchor is
