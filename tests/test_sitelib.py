@@ -4,6 +4,8 @@ It replaced eleven copies with five different sets of guarantees (fsync or
 not, a PID-unique or a fixed temporary, cleanup on failure or not); the
 merged one keeps the strongest of each, and these check them."""
 
+import contextlib
+import io
 import os
 import shutil
 import stat
@@ -119,7 +121,8 @@ class SiteConfig(unittest.TestCase):
         stub = stub_bin(self.dir / "bin", ["cabal"],
                         f'#!/bin/sh\necho "$1" >> "{self.log}"\necho "$PWD" >> "{self.dir}/cwd.log"\n'
                         f'case "$1" in\n'
-                        f'  build) cp "{self.built}" "{self.binary}" ;;\n'
+                        f'  build) sleep "${{STUB_BUILD_SECONDS:-0}}"; [ -z "${{STUB_BUILD_FAILS:-}}" ] || exit 3\n'
+                        f'         cp "{self.built}" "{self.binary}" ;;\n'
                         f'  list-bin) echo "{self.binary}" ;;\n'
                         f'esac\n')
         env = mock.patch.dict(os.environ, {"PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"})
@@ -163,6 +166,32 @@ class SiteConfig(unittest.TestCase):
                 (self.dir / "cwd.log").unlink(missing_ok=True)
                 sitelib.site_binary()
                 self.assertEqual(set((self.dir / "cwd.log").read_text().split()), {str(where)})
+
+    def test_a_compile_that_takes_a_while_says_so(self):
+        # cabal's -v0 says nothing, and a deploy's first tool to ask for the
+        # generator looked hung while it compiled. Nothing is said while
+        # there is nothing to compile.
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            sitelib.site_binary()
+        self.assertEqual(said.getvalue(), "")
+        sitelib.site_binary.cache_clear()
+        with mock.patch.object(sitelib, "COMPILE_NOTICE_SECONDS", 0.05), \
+                mock.patch.dict(os.environ, {"STUB_BUILD_SECONDS": "0.5"}), contextlib.redirect_stderr(said):
+            self.assertEqual(sitelib.site_binary(), str(self.binary))
+        first, second = said.getvalue().splitlines()
+        self.assertIn("compiling the generator", first)
+        self.assertRegex(second, r"generator compiled in \d+ s$")
+
+    def test_a_compile_that_fails_stops_the_tool(self):
+        for seconds, notice in (("0", 2.0), ("0.3", 0.05)):
+            with self.subTest(seconds=seconds), mock.patch.object(sitelib, "COMPILE_NOTICE_SECONDS", notice), \
+                    mock.patch.dict(os.environ, {"STUB_BUILD_SECONDS": seconds, "STUB_BUILD_FAILS": "1"}), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                sitelib.site_binary.cache_clear()
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    sitelib.site_binary()
+                self.assertEqual(failed.exception.returncode, 3)
 
     def test_a_check_may_ask_for_a_fresh_one(self):
         shutil.copy(self.built, self.binary)

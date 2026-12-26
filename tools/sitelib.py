@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
@@ -146,8 +147,40 @@ def site_binary(build: bool = True) -> str:
 
     if not build and Path(found := listed()).is_file():
         return found
-    subprocess.run(["cabal", "build", "-v0", "exe:site"], cwd=project, check=True)
+    compile_generator(project)
     return listed()
+
+
+# How long cabal may say nothing before the tool says what it is doing.
+COMPILE_NOTICE_SECONDS = 2.0
+
+
+def compile_generator(project: Path) -> None:
+    """`cabal build exe:site` in `project`, as quiet as cabal's -v0 while
+    there is nothing to compile, which takes under a second.
+
+    When a source has changed it takes from half a minute to several, and
+    said nothing: the first tool of a deploy to ask for the generator
+    (code-refs.py, in deploy-preflight) looked hung, and was interrupted
+    for it. Past COMPILE_NOTICE_SECONDS a line on stderr says what the
+    wait is, and another how long it was."""
+    started = time.monotonic()
+    proc = subprocess.Popen(["cabal", "build", "-v0", "exe:site"], cwd=project)
+    try:
+        try:
+            code = proc.wait(timeout=COMPILE_NOTICE_SECONDS)
+        except subprocess.TimeoutExpired:
+            print("sitelib: compiling the generator (its sources changed since it was last built); "
+                  "half a minute, or a few when much changed", file=sys.stderr, flush=True)
+            code = proc.wait()
+            print(f"sitelib: generator compiled in {time.monotonic() - started:.0f} s", file=sys.stderr, flush=True)
+    except BaseException:
+        # As subprocess.run does: an interrupted tool leaves no cabal behind.
+        proc.kill()
+        proc.wait()
+        raise
+    if code:
+        raise subprocess.CalledProcessError(code, proc.args)
 
 
 @lru_cache(maxsize=None)
