@@ -19,8 +19,8 @@
 --       had a dozen equal top-level topics.
 --
 --   Rather than rewrite the imported Markdown (which is regenerated from
---   the manuscript sources in @~\/Repos\/research\/meyniel@ and would drift
---   back), the levels are normalised here: a document that contains /any/
+--   its manuscript's sources, outside the site, and would drift back), the
+--   levels are normalised here: a document that contains /any/
 --   body @h1@ has every one of its headings pushed down a level, so
 --   @h1@ sections become @h2@ sections beneath the page title and their
 --   @h2@ subsections become @h3@. Documents that already start at @h2@ are
