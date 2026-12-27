@@ -30,6 +30,7 @@ module Utils
     , formatWriterly
     , isoToWriterly
     , isProvedConfidence
+    , provedConfidenceWords
     , confidencePercent
     , trustScore
     , formatBytes
@@ -362,8 +363,14 @@ isoToWriterly iso = maybe iso (formatWriterly :: Day -> String) (parseIsoDate is
 -- carve-out for formal proofs that opt out of a numeric credence. The
 -- figure, the footer and the search index all treat it as 100.
 isProvedConfidence :: Maybe String -> Bool
-isProvedConfidence (Just s) = map toLower (trim s) `elem` ["proved", "proven"]
+isProvedConfidence (Just s) = map toLower (trim s) `elem` provedConfidenceWords
 isProvedConfidence _        = False
+
+-- | The words 'isProvedConfidence' reads, lowercase. The tools that check
+--   front matter read them through @site shared-rules@: each had typed
+--   them in.
+provedConfidenceWords :: [String]
+provedConfidenceWords = ["proved", "proven"]
 
 -- | A page's @confidence:@ as a percentage, @proved@ counting as 100.
 confidencePercent :: Maybe String -> Maybe Int

@@ -77,7 +77,9 @@ INT_FIELDS: dict[str, tuple[int, int]] = {
 
 # ``confidence`` alone accepts a non-numeric escape hatch: a formal
 # proof opts out of a credence rather than claiming 100 (MARKS.md 4.3).
-CONFIDENCE_WORDS = ("proved", "proven")
+# The words are the generator's (build/Utils.hs isProvedConfidence).
+def confidence_words() -> list[str]:
+    return shared_rules.shared_rules()["proved-confidence"]
 
 
 def field_problems(fm: dict) -> list[str]:
@@ -99,7 +101,7 @@ def field_problems(fm: dict) -> list[str]:
         if name not in fm or fm[name] is None:
             continue
         raw = str(fm[name]).strip()
-        if name == "confidence" and raw.lower() in CONFIDENCE_WORDS:
+        if name == "confidence" and raw.lower() in confidence_words():
             continue
         try:
             value = int(raw)

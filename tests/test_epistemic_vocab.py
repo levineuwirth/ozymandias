@@ -10,7 +10,7 @@ import json
 import re
 import subprocess
 import unittest
-from tests._helpers import SITE_ROOT, engine_path, requires_cabal, site_binary
+from tests._helpers import SITE_ROOT, engine_path, load_tool, requires_cabal, site_binary
 from tests.target import requires_switch
 
 SEARCH_FILTERS_JS = engine_path("static/js/search-filters.js")
@@ -44,7 +44,22 @@ class EpistemicVocabularyTests(unittest.TestCase):
     def setUpClass(cls):
         out = subprocess.run([str(site_binary()), "shared-rules"],
                              capture_output=True, text=True, check=True)
-        cls.vocab = json.loads(out.stdout)["epistemic-vocabulary"]
+        cls.rules = json.loads(out.stdout)
+        cls.vocab = cls.rules["epistemic-vocabulary"]
+
+    def test_the_marks_audit_takes_a_proof_s_words_from_the_generator(self) -> None:
+        # `confidence: proved` opts out of a number (build/Utils.hs
+        # isProvedConfidence). The audit and a site's front-matter test
+        # had each typed the words in.
+        words = self.rules["proved-confidence"]
+        self.assertIn("proved", words)
+        audit = load_tool("audit-marks.py", register=True)
+        for word in words:
+            for written in (word, word.upper(), f" {word} "):
+                self.assertEqual(audit.field_problems({"confidence": written}), [], written)
+        self.assertNotEqual(audit.field_problems({"confidence": "certain"}), [])
+        for word in words:
+            self.assertNotIn(f'"{word}"', engine_path("tools/audit-marks.py").read_text(encoding="utf-8"))
 
     def test_search_scales_are_the_generators(self) -> None:
         scales = js_scales()

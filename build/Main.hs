@@ -39,7 +39,8 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set    as Set
 import Data.List             (intercalate)
 import Data.Maybe            (fromMaybe)
-import Utils                 (boolSpellings, canonicalUrlPath, isDevBuild, outputDirFor, stripHtmlComments, titleSlug)
+import Utils                 (boolSpellings, canonicalUrlPath, isDevBuild, outputDirFor, provedConfidenceWords,
+                              stripHtmlComments, titleSlug)
 import FooterData            (normaliseUrl, writeFooterData)
 import Filters.Transclusion  (slugToUrl)
 import RouteCheck            (siteRoutes, siteRulesValue, withCheckedRoutes)
@@ -252,6 +253,7 @@ checkSources = do
 sharedRules :: SiteConfig -> Map.Map String Aeson.Value
 sharedRules cfg = Map.fromList
     [ ("epistemic-vocabulary", Aeson.toJSON (Map.fromList epistemicVocabulary))
+    , ("proved-confidence",    Aeson.toJSON provedConfidenceWords)
     , ("reserved-sections",    Aeson.toJSON (reservedSectionDirs cfg))
     , ("section-owned-tags",   Aeson.toJSON (sectionOwnedTopLevelTags cfg))
     , ("directory-slugs",      Aeson.toJSON (directoryRouteSlugs cfg))
