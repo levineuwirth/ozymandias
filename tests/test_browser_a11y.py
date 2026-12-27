@@ -110,7 +110,7 @@ class Accessibility(unittest.TestCase):
         for browser in BROWSERS:
             for key, rec in self.kbd[browser].items():
                 with self.subTest(browser=browser, page=key):
-                    self.assertNotIn("err", rec)
+                    self.assertNotIn("error", rec)
                     skip = rec["skip"]
                     self.assertTrue((skip.get("href") or "").startswith("#"), f"first stop: {skip}")
                     self.assertTrue(skip.get("target_exists"), skip)

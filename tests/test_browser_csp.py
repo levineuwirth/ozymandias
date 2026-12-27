@@ -149,7 +149,7 @@ class CspSweep(unittest.TestCase):
                 with self.subTest(browser=browser, route=route):
                     rec = self.results[browser].get(route)
                     self.assertIsNotNone(rec, "not visited")
-                    self.assertNotIn("goto_err", rec)
+                    self.assertNotIn("error", rec)
                     self.assertEqual(rec["status"], STATUS.get(route, 200), path)
                     self.assertNotIn("features_err", rec)
 

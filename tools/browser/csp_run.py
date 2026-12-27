@@ -9,7 +9,6 @@ report log. Violations are still recorded, from the page's
 securitypolicyviolation events.
 """
 import sys, time, re
-from playwright.sync_api import sync_playwright
 from lib import *
 
 browser_name, port, outname = sys.argv[1], int(sys.argv[2]), sys.argv[3]
@@ -17,6 +16,8 @@ opts, routes = options(sys.argv[4:])
 only = set(routes)
 BASE = opts.get('base', f'http://127.0.0.1:{port}').rstrip('/')
 LIVE = 'base' in opts      # any site named outright gets no reports from us
+# What the search probe asks: words of the site's own (routes.yaml's queries).
+QUERIES = SITE_ROUTES.queries
 
 
 def features(page, name):
@@ -219,15 +220,17 @@ def search_probe(page):
     out = {}
     try:
         inp = page.wait_for_selector('#search input, .pagefind-ui__search-input', timeout=8000)
-        inp.fill('domination')
+        inp.fill(QUERIES['keyword'])
         page.wait_for_timeout(2500)
         out['keyword_results'] = page.evaluate("document.querySelectorAll('.pagefind-ui__result').length")
         out['keyword_msg'] = page.evaluate("(document.querySelector('.pagefind-ui__message')||{}).textContent || null")
     except Exception as e:
         out['keyword_err'] = str(e)[:200]
+    if 'semantic' not in QUERIES:      # the site does not search by meaning
+        return out
     try:
         page.click('#search-tab-semantic', timeout=3000)
-        page.fill('#semantic-query', 'graph domination on trees')
+        page.fill('#semantic-query', QUERIES['semantic'])
         page.keyboard.press('Enter')
         t0 = time.time()
         while time.time() - t0 < 90:
@@ -278,69 +281,62 @@ def score_probe(page):
     return out
 
 
-def run():
-    results = {}
-    with sync_playwright() as p:
-        bt = getattr(p, browser_name)
-        launch_args = {}
-        if browser_name == 'chromium':
-            launch_args['args'] = ['--autoplay-policy=no-user-gesture-required']
-        else:
-            launch_args['firefox_user_prefs'] = {'media.autoplay.default': 0, 'media.autoplay.blocking_policy': 0}
-        browser = bt.launch(**launch_args)
-        for name, path in ROUTES:
-            if only and name not in only:
-                continue
-            ctx = browser.new_context(viewport={'width': 1440, 'height': 1000})
-            ctx.add_init_script(CSP_INIT)
-            if LIVE:
-                suppress_reports(ctx)
-            page = ctx.new_page()
-            rec = {'path': path, 'console': [], 'pageerrors': [], 'failed': [], 'bad_status': [], 'requests': 0}
-            page.on('console', lambda m, rec=rec: rec['console'].append({'type': m.type, 'text': m.text[:400], 'loc': (m.location or {}).get('url', '')}) if m.type in ('error', 'warning') else None)
-            page.on('pageerror', lambda e, rec=rec: rec['pageerrors'].append(str(e)[:400]))
-            page.on('requestfailed', lambda r, rec=rec: rec['failed'].append({'url': r.url[:200], 'err': r.failure, 'type': r.resource_type}))
-            def onresp(r, rec=rec):
-                rec['requests'] += 1
-                if r.status >= 400:
-                    rec['bad_status'].append({'url': r.url[:200], 'status': r.status})
-            page.on('response', onresp)
-            t0 = time.time()
-            rec['status'] = None
-            try:
-                resp = page.goto(BASE + path, wait_until='load', timeout=30000)
-                rec['status'] = resp and resp.status
-            except Exception as e:
-                rec['goto_err'] = str(e)[:200]
-            rec['load_secs'] = round(time.time() - t0, 1)
-            settle(page)
-            scroll_through(page)
-            settle(page, 400)
-            try:
-                rec['features'] = features(page, name)
-            except Exception as e:
-                rec['features_err'] = str(e)[:300]
-            page.wait_for_timeout(500)
-            rec['csp'] = []
-            rec['jserrs'] = []
-            rec['reserrs'] = []
-            for f in page.frames:
-                try:
-                    rec['csp'] += f.evaluate('window.__cspv || []')
-                    rec['jserrs'] += f.evaluate('window.__errs || []')
-                    rec['reserrs'] += f.evaluate('window.__reserrs || []')
-                except Exception:
-                    pass
-            rec['secs'] = round(time.time() - t0, 1)
-            if rec['csp'] or rec['pageerrors']:
-                try:
-                    page.screenshot(path=f'{SHOTS}/{browser_name}-{port}-{name}.png')
-                except Exception:
-                    pass
-            results[name] = rec
-            print(name, 'csp=%d console=%d pageerr=%d failed=%d bad=%d' % (len(rec['csp']), len(rec['console']), len(rec['pageerrors']), len(rec['failed']), len(rec['bad_status'])), flush=True)
-            ctx.close()
-        browser.close()
-    dump(outname, results)
+def visit(page, name, path, label):
+    rec = {'path': path, 'console': [], 'pageerrors': [], 'failed': [], 'bad_status': [], 'requests': 0}
+    page.on('console', lambda m: rec['console'].append({'type': m.type, 'text': m.text[:400], 'loc': (m.location or {}).get('url', '')}) if m.type in ('error', 'warning') else None)
+    page.on('pageerror', lambda e: rec['pageerrors'].append(str(e)[:400]))
+    page.on('requestfailed', lambda r: rec['failed'].append({'url': r.url[:200], 'err': r.failure, 'type': r.resource_type}))
+    def onresp(r):
+        rec['requests'] += 1
+        if r.status >= 400:
+            rec['bad_status'].append({'url': r.url[:200], 'status': r.status})
+    page.on('response', onresp)
+    t0 = time.time()
+    rec['status'] = None
+    try:
+        resp = page.goto(BASE + path, wait_until='load', timeout=30000)
+        rec['status'] = resp and resp.status
+    except Exception as e:
+        # Recorded as a sweep records a page it could not visit (lib.sweep),
+        # and the page is read all the same: what it did load may have
+        # broken the policy.
+        rec['error'] = str(e)[:300]
+    rec['load_secs'] = round(time.time() - t0, 1)
+    settle(page)
+    scroll_through(page)
+    settle(page, 400)
+    try:
+        rec['features'] = features(page, name)
+    except Exception as e:
+        rec['features_err'] = str(e)[:300]
+    page.wait_for_timeout(500)
+    rec['csp'] = []
+    rec['jserrs'] = []
+    rec['reserrs'] = []
+    for f in page.frames:
+        try:
+            rec['csp'] += f.evaluate('window.__cspv || []')
+            rec['jserrs'] += f.evaluate('window.__errs || []')
+            rec['reserrs'] += f.evaluate('window.__reserrs || []')
+        except Exception:
+            pass
+    rec['secs'] = round(time.time() - t0, 1)
+    if rec['csp'] or rec['pageerrors']:
+        try:
+            page.screenshot(path=f'{SHOTS}/{browser_name}-{port}-{name}.png')
+        except Exception:
+            pass
+    print(name, 'csp=%d console=%d pageerr=%d failed=%d bad=%d' % (len(rec['csp']), len(rec['console']), len(rec['pageerrors']), len(rec['failed']), len(rec['bad_status'])), flush=True)
+    return rec
 
-run()
+
+# Sound may start unasked, for the score reader's probe.
+LAUNCH = ({'args': ['--autoplay-policy=no-user-gesture-required']} if browser_name == 'chromium'
+          else {'firefox_user_prefs': {'media.autoplay.default': 0, 'media.autoplay.blocking_policy': 0}})
+
+# A context to each page, and nothing refused: this sweep is meant to meet
+# the origins the policy names (lib.offline). A site named outright gets no
+# report from it.
+sweep(browser_name, outname, chosen(only=only), visit,
+      [Variant(None, {'viewport': {'width': 1440, 'height': 1000}}, (CSP_INIT,))],
+      fresh=True, launch=LAUNCH, guard=suppress_reports if LIVE else None)

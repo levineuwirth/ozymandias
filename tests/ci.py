@@ -64,6 +64,7 @@ MODULES = [
     "test_override_review", "test_photo_tools", "test_pin_check", "test_popup_providers",
     "test_preserve", "test_profile_build", "test_prune_site", "test_run_browser",
     "test_score_reader", "test_scratch_site", "test_serve", "test_served", "test_sitediff", "test_sitelib",
+    "test_sweep",
     "test_switches", "test_target",
     "test_test_clean", "test_thumbnails", "test_viz_lifecycle", "test_wikilink_routes",
     "test_with_lock",

@@ -5,13 +5,11 @@ rest without a scrollbar, which no page-width check sees (audit
 usage: python overflow_run.py <browser> <outname> [--widths=320,1440] [--text-size=29] [route ...]
 """
 import sys
-from playwright.sync_api import sync_playwright
 from lib import *
 
 browser_name, outname = sys.argv[1], sys.argv[2]
 opts, routes = options(sys.argv[3:])
 only = set(routes)
-BASE = f'http://127.0.0.1:{PORT_NONE}'
 WIDTHS = [320, 375, 768, 1440]
 RUN_WIDTHS = [int(w) for w in opts['widths'].split(',')] if 'widths' in opts else WIDTHS
 TEXT_SIZE = int(opts['text-size']) if 'text-size' in opts else None
@@ -76,33 +74,18 @@ PROBE = r"""
 }
 """
 
-def run():
-    res = {}
-    with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
-        for w in RUN_WIDTHS:
-            ctx = browser.new_context(viewport={'width': w, 'height': 900}, reduced_motion='reduce')
-            if TEXT_SIZE:
-                ctx.add_init_script(TEXT_SIZE_INIT % TEXT_SIZE)
-            offline(ctx)
-            page = ctx.new_page()
-            for name, path in ROUTES:
-                if only and name not in only:
-                    continue
-                try:
-                    page.goto(BASE + path, wait_until='load', timeout=30000)
-                    settle(page, 800)
-                    r = page.evaluate(PROBE)
-                    res[f'{name}|{w}'] = r
-                    if r['clipped']:
-                        print(name, w, 'clipped', [c['el'] for c in r['clipped']][:4], flush=True)
-                    if r['over']:
-                        print(name, w, r['sw'], '>', r['cw'], [o['el'] for o in r['offenders']][:4], flush=True)
-                        page.screenshot(path=f'{SHOTS}/overflow-{browser_name}-{name}-{w}.png', full_page=False)
-                except Exception as e:
-                    res[f'{name}|{w}'] = {'error': str(e)[:200]}
-            ctx.close()
-        browser.close()
-    dump(outname, res)
+def visit(page, name, path, w):
+    page.goto(BASE + path, wait_until='load', timeout=30000)
+    settle(page, 800)
+    r = page.evaluate(PROBE)
+    if r['clipped']:
+        print(name, w, 'clipped', [c['el'] for c in r['clipped']][:4], flush=True)
+    if r['over']:
+        print(name, w, r['sw'], '>', r['cw'], [o['el'] for o in r['offenders']][:4], flush=True)
+        page.screenshot(path=f'{SHOTS}/overflow-{browser_name}-{name}-{w}.png', full_page=False)
+    return r
 
-run()
+
+sweep(browser_name, outname, chosen(only=only), visit,
+      [Variant(str(w), {'viewport': {'width': w, 'height': 900}, 'reduced_motion': 'reduce'},
+               (TEXT_SIZE_INIT % TEXT_SIZE,) if TEXT_SIZE else ()) for w in RUN_WIDTHS])

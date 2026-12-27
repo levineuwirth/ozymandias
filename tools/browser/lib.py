@@ -1,5 +1,6 @@
 import json, os, re, sys
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # sitelib, in the engine's tools/ above this harness, and routes beside
@@ -23,6 +24,8 @@ PORT_ENFORCE = 48731
 PORT_THUMB = 48732
 # A test runs these scripts against a server of its own and names its port.
 PORT_NONE = int(os.environ.get('BROWSER_PORT', '48733'))
+# The server the sweeps load their pages from, unless a script names its own.
+BASE = f'http://127.0.0.1:{PORT_NONE}'
 
 # The site's pages, by name (its tests/routes.yaml, routes.py), and in the
 # order the sweeps visit them.
@@ -131,6 +134,73 @@ def dump(name, obj):
     with open(p, 'w') as f:
         json.dump(obj, f, indent=1, default=str)
     return p
+
+
+def chosen(among=None, only=(), skip=()):
+    """The pages a sweep visits, (name, path) in the site's order: those of
+    `among` (one of routes.yaml's lists; every page without one), less
+    `skip`, and only those named in `only` where a caller names some."""
+    return [(name, path) for name, path in ROUTES
+            if (among is None or name in among) and name not in skip and (not only or name in only)]
+
+
+class Variant(NamedTuple):
+    """One pass of a sweep over its pages: what its records are keyed by
+    after the page's name (a width, a theme; None for a sweep of one pass,
+    whose records go by the name alone), the browser context's options and
+    the scripts every page of it starts with."""
+    label: str | None = None
+    options: dict = {}
+    scripts: tuple = ()
+
+
+def sweep(browser_name, outname, pages, visit, variants=(Variant(),), *, fresh=False,
+          launch=None, guard=offline):
+    """The loop the sweeps share. In `browser_name`, for each variant and
+    each of `pages` (name, path), `visit(page, name, path, label)` returns
+    the page's record, kept under its name, or name|label where the variant
+    has a label; all of them are written to `outname` (dump).
+
+    A visit that raises leaves {'error': ...} as the page's record and the
+    sweep goes on to the next page: one page that will not load costs its
+    own record and no other. A script that keeps going after a failed load
+    (the CSP sweep, which still has violations to collect) puts the same
+    `error` in its record itself.
+
+    A variant's pages share one context and one tab, or with `fresh` each
+    has a context of its own (nothing cached, nothing stored by the page
+    before). `guard` is run on each context: lib.offline unless said
+    otherwise, None for nothing."""
+    from playwright.sync_api import sync_playwright
+    res = {}
+
+    def opened(browser, variant):
+        ctx = browser.new_context(**variant.options)
+        for script in variant.scripts:
+            ctx.add_init_script(script)
+        if guard:
+            guard(ctx)
+        return ctx
+
+    with sync_playwright() as p:
+        browser = getattr(p, browser_name).launch(**(launch or {}))
+        for variant in variants:
+            shared = None if fresh else opened(browser, variant)
+            page = shared and shared.new_page()
+            for name, path in pages:
+                key = name if variant.label is None else f'{name}|{variant.label}'
+                ctx = opened(browser, variant) if fresh else shared
+                try:
+                    res[key] = visit(ctx.new_page() if fresh else page, name, path, variant.label)
+                except Exception as e:
+                    res[key] = {'error': str(e)[:300]}
+                    print(key, 'ERR', str(e)[:200], flush=True)
+                if fresh:
+                    ctx.close()
+            if shared:
+                shared.close()
+        browser.close()
+    return dump(outname, res)
 
 
 def settle(page, ms=600):

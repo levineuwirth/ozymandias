@@ -2,11 +2,9 @@
 usage: python kbd_run.py <browser> <outname>
 """
 import sys
-from playwright.sync_api import sync_playwright
 from lib import *
 
 browser_name, outname = sys.argv[1], sys.argv[2]
-BASE = f'http://127.0.0.1:{PORT_NONE}'
 STOPS = 40
 
 KROUTES = SITE_ROUTES.names('keyboard')
@@ -117,42 +115,27 @@ def tab_walk(page, n=STOPS):
     return stops
 
 
-def run():
-    res = {}
-    with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
-        for vp in VIEWPORTS:
-            ctx = browser.new_context(viewport={'width': vp[0], 'height': vp[1]}, reduced_motion='reduce')
-            offline(ctx)
-            page = ctx.new_page()
-            for name, path in ROUTES:
-                if name not in KROUTES:
-                    continue
-                key = f'{name}|{vp[0]}'
-                rec = {}
-                try:
-                    page.goto(BASE + path, wait_until='load')
-                    settle(page, 800)
-                    rec['stops'] = tab_walk(page)
-                    first = rec['stops'][0] if rec['stops'] else {}
-                    rec['skip'] = {'first': first.get('name'), 'href': first.get('href')}
-                    if first.get('href', '') and first.get('href').startswith('#'):
-                        tgt = first['href'][1:]
-                        rec['skip']['target_exists'] = page.evaluate('id => !!document.getElementById(id)', tgt)
-                        # activate skip link and check next focus lands in main
-                        page.goto(BASE + path, wait_until='load'); settle(page, 300)
-                        page.keyboard.press('Tab'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
-                        page.keyboard.press('Tab'); page.wait_for_timeout(100)
-                        rec['skip']['after'] = page.evaluate("(() => { const el = document.activeElement; const m = document.getElementById('" + tgt + "'); return {desc: el.tagName + '.' + el.className, inTarget: !!(m && m.contains(el))}; })()")
-                except Exception as e:
-                    rec['err'] = str(e)[:300]
-                res[key] = rec
-                bad = [s for s in rec.get('stops', []) if not s.get('body') and (s.get('ariaHidden') or s.get('hidden') or s.get('inert') or s.get('clipped') or not s.get('inView') or not s.get('indicator_diff'))]
-                print(key, 'stops', len(rec.get('stops', [])), 'suspicious', len(bad), 'skip', rec.get('skip'), flush=True)
-                for s in bad[:12]:
-                    print('   ', s.get('i'), s.get('desc'), repr(s.get('name')), 'aH=%s hid=%s inert=%s clip=%s view=%s diff=%s' % (s.get('ariaHidden'), s.get('hidden'), s.get('inert'), s.get('clipped'), s.get('inView'), s.get('indicator_diff')), flush=True)
-            ctx.close()
-        browser.close()
-    dump(outname, res)
+def visit(page, name, path, width):
+    rec = {}
+    page.goto(BASE + path, wait_until='load')
+    settle(page, 800)
+    rec['stops'] = tab_walk(page)
+    first = rec['stops'][0] if rec['stops'] else {}
+    rec['skip'] = {'first': first.get('name'), 'href': first.get('href')}
+    if first.get('href', '') and first.get('href').startswith('#'):
+        tgt = first['href'][1:]
+        rec['skip']['target_exists'] = page.evaluate('id => !!document.getElementById(id)', tgt)
+        # activate skip link and check next focus lands in main
+        page.goto(BASE + path, wait_until='load'); settle(page, 300)
+        page.keyboard.press('Tab'); page.keyboard.press('Enter'); page.wait_for_timeout(300)
+        page.keyboard.press('Tab'); page.wait_for_timeout(100)
+        rec['skip']['after'] = page.evaluate("(() => { const el = document.activeElement; const m = document.getElementById('" + tgt + "'); return {desc: el.tagName + '.' + el.className, inTarget: !!(m && m.contains(el))}; })()")
+    bad = [s for s in rec['stops'] if not s.get('body') and (s.get('ariaHidden') or s.get('hidden') or s.get('inert') or s.get('clipped') or not s.get('inView') or not s.get('indicator_diff'))]
+    print(f'{name}|{width}', 'stops', len(rec['stops']), 'suspicious', len(bad), 'skip', rec['skip'], flush=True)
+    for s in bad[:12]:
+        print('   ', s.get('i'), s.get('desc'), repr(s.get('name')), 'aH=%s hid=%s inert=%s clip=%s view=%s diff=%s' % (s.get('ariaHidden'), s.get('hidden'), s.get('inert'), s.get('clipped'), s.get('inView'), s.get('indicator_diff')), flush=True)
+    return rec
 
-run()
+
+sweep(browser_name, outname, chosen(KROUTES), visit,
+      [Variant(str(w), {'viewport': {'width': w, 'height': h}, 'reduced_motion': 'reduce'}) for w, h in VIEWPORTS])

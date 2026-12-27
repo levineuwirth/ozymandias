@@ -81,6 +81,10 @@ probes:
   slideshow: [photo-series]
   lightbox: [photo-single]
   transclusion: [essay]
+# What the search probe asks: words the fixture's pages answer.
+queries:
+  keyword: sidenotes
+  semantic: an essay with citations and a figure
 roles:
   not-found: '404'
   essay: essay

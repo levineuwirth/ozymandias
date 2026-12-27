@@ -44,8 +44,11 @@ Results and screenshots go to `$BROWSER_OUT`, or `.browser-runs/` at the
 repository root (gitignored). The pages are the site's, in its
 `tests/routes.yaml` (read by `routes.py`, through `lib.py`): every page the
 sweeps load, by a name of the site's own; the pages each narrower run
-visits; the pages each CSP-sweep probe runs on; and a page per role the
-browser tests need. `playwright install` fetches the browsers that match the
+visits; the pages each CSP-sweep probe runs on, and the words its search
+probe asks; and a page per role the browser tests need. The sweeps
+(`axe`, `csp`, `kbd`, `motion`, `nojs`, `overflow`, `perf`) walk those
+pages through `lib.sweep`: a page that fails has `{"error": ...}` for its
+record, and the sweep goes on. `playwright install` fetches the browsers that match the
 installed Playwright; there is no WebKit here.
 `axe_run.py` needs axe-core as `axe.min.js` in this directory (gitignored):
 `fetch_axe.py` fetches the version and checksum `axe-version` records, and
@@ -64,7 +67,7 @@ server, and `BROWSER_OFFLINE=1` refuses every request that would leave it.
 | `axe_run.py` | axe-core per route (all but the `axe-skip` pages: PDF.js's viewer), viewport and theme |
 | `nojs_run.py` | pages with JavaScript off |
 | `overflow_run.py` | horizontal overflow on every route at several widths |
-| `motion_run.py` | reduced motion, from the OS and from the site's setting, on the `motion` pages |
+| `motion_run.py` | reduced motion, from the OS and from the site's setting, on the `motion` pages; on the `photo-series` role's page, that the slideshow waits to be asked |
 | `perf_run.py` | requests, bytes, LCP and CLS on the local server, and the other origins each page asks for, on the `perf` pages |
 | `popup_run.py` | every link-popup provider |
 | `prod_smoke.py` | a few checks against production; `lib.suppress_reports`, so test traffic never reaches the report log (aborting `/csp-report` alone let Firefox's through) |

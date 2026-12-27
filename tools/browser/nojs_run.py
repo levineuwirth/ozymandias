@@ -2,11 +2,9 @@
 usage: python nojs_run.py <browser> <outname>
 """
 import sys
-from playwright.sync_api import sync_playwright
 from lib import *
 
 browser_name, outname = sys.argv[1], sys.argv[2]
-BASE = f'http://127.0.0.1:{PORT_NONE}'
 
 PROBE = r"""
 () => {
@@ -29,23 +27,14 @@ PROBE = r"""
 }
 """
 
-def run():
-    res = {}
-    with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
-        ctx = browser.new_context(viewport={'width': 1440, 'height': 1000}, java_script_enabled=False)
-        page = ctx.new_page()
-        for name, path in ROUTES:
-            try:
-                page.goto(BASE + path, wait_until='load', timeout=30000)
-                page.wait_for_timeout(500)
-                r = page.evaluate(PROBE)
-                res[name] = r
-                page.screenshot(path=f'{SHOTS}/nojs-{name}.png')
-                print(name, json.dumps(r)[:600], flush=True)
-            except Exception as e:
-                res[name] = {'error': str(e)[:200]}
-        ctx.close(); browser.close()
-    dump(outname, res)
+def visit(page, name, path, label):
+    page.goto(BASE + path, wait_until='load', timeout=30000)
+    page.wait_for_timeout(500)
+    r = page.evaluate(PROBE)
+    page.screenshot(path=f'{SHOTS}/nojs-{name}.png')
+    print(name, json.dumps(r)[:600], flush=True)
+    return r
 
-run()
+
+sweep(browser_name, outname, chosen(), visit,
+      [Variant(None, {'viewport': {'width': 1440, 'height': 1000}, 'java_script_enabled': False})])

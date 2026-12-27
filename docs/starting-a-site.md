@@ -207,8 +207,10 @@ run is not "known" until someone has read it.
   `ROLES`, as a page or `null` where the site has none. The not-found page
   is never null. Probes for the always-on features (`search`, `lightbox`,
   `pdf-links`) are listed, `[]` where the site has no page for them; a site
-  with a search page must name it. A test that needs a page the site lacks
-  is skipped, with the role named as the reason.
+  with a search page must name it, and give `queries` the words its search
+  is asked (`keyword`, and `semantic` where it searches by meaning): words
+  its own pages answer, since the test requires results. A test that needs
+  a page the site lacks is skipped, with the role named as the reason.
 - **`tests/identity-policy.yaml`**: `site-files` names every file Git sees
   outside `engine/`, by directory where it can, and each file that
   overrides an engine file by its own path as well. `fixed-strings` and

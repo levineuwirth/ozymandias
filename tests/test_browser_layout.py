@@ -37,7 +37,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.target import routes
+from tests.target import optional_route, routes
 from tests._browser import (BROWSERS, UPDATE_BASELINE, assert_complete, baseline, check_site,
                             harness_constant, harness_routes, off_season, require_playwright,
                             requires_browser, run_harness, site_server)
@@ -133,6 +133,12 @@ class Layout(unittest.TestCase):
         for browser in BROWSERS:
             assert_complete(self, self.motion[browser],
                             {f"{r}|{m}" for r in MOTION_ROUTES for m in MOTION_MODES}, f"motion {browser}")
+        # The site's series of photographs, by its role: the motion sweep
+        # tries its slideshow, and a site with a series has the sweep visit it.
+        series = {name for name in MOTION_ROUTES if ROUTES[name] == optional_route("photo-series")}
+        if optional_route("photo-series"):
+            self.assertTrue(series, "routes.yaml's motion list leaves out the photo-series role's page, "
+                                    "so no slideshow is tried under reduced motion")
         for browser in BROWSERS:
             for key, r in sorted(self.motion[browser].items()):
                 if key.endswith("|none"):
@@ -144,7 +150,7 @@ class Layout(unittest.TestCase):
                     self.assertEqual(r["scrollBehavior"], "auto")
                     self.assertFalse(r.get("smooth"), "smooth scrolling")
                     self.assertFalse(r.get("webAnims"), "script animations")
-                    if key.startswith("photo-series|"):
+                    if key.split("|")[0] in series:
                         self.assertIsNotNone(r["slideshow"], "no slideshow button")
                         self.assertIn("Play slideshow", r["slideshow"],
                                       "the slideshow started by itself")
@@ -152,6 +158,9 @@ class Layout(unittest.TestCase):
     def assert_perf_complete(self) -> None:
         for width in WIDTHS:
             assert_complete(self, self.perf[width], PERF_ROUTES, f"perf {width}")
+            # A page the sweep could not measure has its failure for a record.
+            self.assertEqual({route: r["error"] for route, r in self.perf[width].items() if "error" in r},
+                             {}, f"perf {width}: pages that were not measured")
 
     def test_layout_shift(self) -> None:
         self.assert_perf_complete()

@@ -3,12 +3,14 @@ usage: python motion_run.py <browser> <outname>
 Modes: os = emulate prefers-reduced-motion: reduce; site = localStorage reduce-motion=1 only.
 """
 import sys
-from playwright.sync_api import sync_playwright
 from lib import *
 
 browser_name, outname = sys.argv[1], sys.argv[2]
-BASE = f'http://127.0.0.1:{PORT_NONE}'
 MROUTES = SITE_ROUTES.names('motion')
+# The site's series of photographs, where it has one (routes.yaml's
+# photo-series role): the page whose slideshow must wait to be asked.
+# By its path, since a page's name is each site's own.
+SERIES = SITE_ROUTES.roles.get('photo-series') and SITE_ROUTES.role('photo-series')
 MODES = ('os', 'site', 'none')
 
 PROBE = r"""
@@ -35,39 +37,26 @@ PROBE = r"""
 }
 """
 
-def run():
-    res = {}
-    with sync_playwright() as p:
-        browser = getattr(p, browser_name).launch()
-        for mode in MODES:
-            ctx = browser.new_context(viewport={'width': 1440, 'height': 1000},
-                                      reduced_motion='reduce' if mode == 'os' else 'no-preference')
-            if mode == 'site':
-                ctx.add_init_script("try { localStorage.setItem('reduce-motion', '1'); } catch (e) {}")
-            offline(ctx)
-            page = ctx.new_page()
-            for name, path in ROUTES:
-                if name not in MROUTES:
-                    continue
-                try:
-                    page.goto(BASE + path, wait_until='load')
-                    settle(page, 600)
-                    r = page.evaluate(PROBE)
-                    if name == 'photo-series':
-                        btn = page.query_selector('[data-mode="slideshow"]')
-                        r['slideshow'] = None   # no button: the test says so
-                        if btn:
-                            btn.click(); page.wait_for_timeout(1200)
-                            r['slideshow'] = page.evaluate("""(() => { const bs = [...document.querySelectorAll('button')].filter(b => /pause|play/i.test(b.getAttribute('aria-label') || b.textContent));
-                                return bs.map(b => (b.getAttribute('aria-label') || b.textContent).trim()); })()""")
-                            page.keyboard.press('Escape'); page.wait_for_timeout(300)
-                    res[f'{name}|{mode}'] = r
-                    print(name, mode, 'anim', r['anim'][:3], 'nTrans', r['nTrans'], r['trans'][:2], 'sb', r['scrollBehavior'], 'web', r.get('webAnims'), 'smooth', r.get('smooth'), 'ss', r.get('slideshow'), flush=True)
-                except Exception as e:
-                    res[f'{name}|{mode}'] = {'error': str(e)[:200]}
-                    print(name, mode, 'ERR', str(e)[:200])
-            ctx.close()
-        browser.close()
-    dump(outname, res)
+def visit(page, name, path, mode):
+    page.goto(BASE + path, wait_until='load')
+    settle(page, 600)
+    r = page.evaluate(PROBE)
+    if path == SERIES:
+        btn = page.query_selector('[data-mode="slideshow"]')
+        r['slideshow'] = None   # no button: the test says so
+        if btn:
+            btn.click(); page.wait_for_timeout(1200)
+            r['slideshow'] = page.evaluate("""(() => { const bs = [...document.querySelectorAll('button')].filter(b => /pause|play/i.test(b.getAttribute('aria-label') || b.textContent));
+                return bs.map(b => (b.getAttribute('aria-label') || b.textContent).trim()); })()""")
+            page.keyboard.press('Escape'); page.wait_for_timeout(300)
+    print(name, mode, 'anim', r['anim'][:3], 'nTrans', r['nTrans'], r['trans'][:2], 'sb', r['scrollBehavior'], 'web', r.get('webAnims'), 'smooth', r.get('smooth'), 'ss', r.get('slideshow'), flush=True)
+    return r
 
-run()
+
+def variant(mode):
+    return Variant(mode, {'viewport': {'width': 1440, 'height': 1000},
+                          'reduced_motion': 'reduce' if mode == 'os' else 'no-preference'},
+                   ("try { localStorage.setItem('reduce-motion', '1'); } catch (e) {}",) if mode == 'site' else ())
+
+
+sweep(browser_name, outname, chosen(MROUTES), visit, [variant(mode) for mode in MODES])

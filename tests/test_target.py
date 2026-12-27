@@ -329,14 +329,35 @@ class Routes(unittest.TestCase):
             routes = Routes(site)
             self.assertEqual(routes.probe_problems(target.switches()),
                              ["probe search: the site has search pages, and names none"])
-            routes_yaml.write_text("pages: {home: /, search: /search.html}\nprobes: {search: [search]}\n")
-            self.assertEqual(Routes(site).probe_problems(target.switches()), [])
+            # A search page probed is asked something, in the site's own
+            # words (`queries`): the keyword always, and a question where it
+            # searches by meaning. csp_run.py typed one site's words.
+            probed = "pages: {home: /, search: /search.html}\nprobes: {search: [search]}\n"
+            plain = {**target.switches(), "semantic-search": False}
+            meaning = {**plain, "semantic-search": True}
+            no_keyword = "probe search: queries names no keyword (words the site's own pages answer)"
+            no_semantic = "probe search: queries names no semantic (words the site's own pages answer)"
+            routes_yaml.write_text(probed)
+            self.assertEqual(Routes(site).probe_problems(plain), [no_keyword])
+            self.assertEqual(Routes(site).probe_problems(meaning), [no_keyword, no_semantic])
+            routes_yaml.write_text(probed + "queries: {keyword: lighthouse}\n")
+            self.assertEqual(Routes(site).probe_problems(plain), [])
+            self.assertEqual(Routes(site).probe_problems(meaning), [no_semantic])
+            routes_yaml.write_text(probed + "queries: {keyword: lighthouse, semantic: keeping a light}\n")
+            self.assertEqual(Routes(site).probe_problems(meaning), [])
+            self.assertEqual(Routes(site).queries, {"keyword": "lighthouse", "semantic": "keeping a light"})
+            routes_yaml.write_text("pages: {home: /, search: /search.html}\nprobes: {search: []}\n")
+            self.assertEqual([p for p in Routes(site).probe_problems(meaning) if "queries" in p], [],
+                             "a site that probes no search page has nothing to ask")
             for stray, message in (
                     ("pages: {home: /}\npopup-sweep: [essay]\n", "no such page"),
                     ("pages: {home: /}\nkeyboard: [/x/]\n", "no such page"),     # a sweep names pages
                     ("pages: {home: /}\nprobes: {math: [/]}\n", "no such page"), # so does a probe
                     ("pages: {home: /}\nprobes: {popup: [home]}\n", "no such probe"),
                     ("pages: {home: /}\nprobes: {search: null}\n", "not a list"),
+                    ("pages: {home: /}\nqueries: {fuzzy: words}\n", "no such query"),
+                    ("pages: {home: /}\nqueries: {keyword: ''}\n", "not words to search for"),
+                    ("pages: {home: /}\nqueries: {keyword: [a, b]}\n", "not words to search for"),
                     ("pages: {home: /}\nroles: {score: /music/w}\n", "must end in /"),
                     ("pages: {home: index.html}\n", "not a path"),
                     ("pages: {home: /}\nextra: []\n", "unknown")):

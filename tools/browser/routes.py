@@ -17,6 +17,12 @@ out is a mistake, and fails (`role_problems`): a site says what it lacks.
 The 404 page it always has. A probe whose feature shows on a kind of page
 (PROBE_KINDS) names a page wherever the site has that kind.
 
+`queries` is what the CSP sweep's search probe asks the site's search page
+(csp_run.search_probe), in words the site's own pages answer: `keyword`,
+wherever the probe names a page, and `semantic`, where the site searches by
+meaning too. The test requires results (test_browser_csp), which no words
+of the engine's could promise on every site.
+
 `kinds` names, from `pages`, one page of each kind the engine builds (KINDS), so
 that axe's and the other sweeps' coverage cannot shrink unnoticed on a small
 site: `uncovered` says which kinds a site has and does not name, or names and
@@ -58,6 +64,9 @@ ROLES = ("not-found", "essay", "essay-peer-reviewed", "essay-gallery", "essay-fi
          "essay-footnotes", "photo", "photo-series", "photo-series-slideshow", "list", "list-other",
          "score", "score-other", "score-silent", "now")
 REQUIRED_ROLES = ("not-found",)
+# What the search probe asks (`queries`), and the switch each needs: None
+# for the one every search page answers.
+QUERIES = {"keyword": None, "semantic": "semantic-search"}
 # A probe whose feature every site has, and the kind of page it shows on: a
 # site with pages of that kind names one for it, and [] only without.
 PROBE_KINDS = {"search": "search"}
@@ -190,7 +199,7 @@ class Routes:
         self.site = Path(site)
         path = self.site / ROUTES_FILE
         document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        unknown = set(document) - {"pages", "kinds", "probes", "roles", *LISTS, *RETIRED}
+        unknown = set(document) - {"pages", "kinds", "probes", "roles", "queries", *LISTS, *RETIRED}
         if unknown:
             raise ValueError(f"{ROUTES_FILE}: unknown {sorted(unknown)}")
         self.pages: dict[str, str] = dict(document.get("pages") or {})
@@ -198,9 +207,13 @@ class Routes:
         self.probes: dict[str, list[str]] = dict(document.get("probes") or {})
         self.roles: dict[str, str | None] = dict(document.get("roles") or {})
         self.kinds: dict[str, str] = dict(document.get("kinds") or {})
+        self.queries: dict[str, str] = dict(document.get("queries") or {})
         problems = [f"page {name!r} is not a path: {path!r}" for name, path in self.pages.items()
                     if not (isinstance(name, str) and isinstance(path, str) and path.startswith("/"))]
         problems += [f"no such probe {kind!r}" for kind in self.probes if kind not in PROBES]
+        problems += [f"no such query {kind!r}" for kind in self.queries if kind not in QUERIES]
+        problems += [f"query {kind}: not words to search for: {words!r}" for kind, words in self.queries.items()
+                     if not (isinstance(words, str) and words.strip())]
         problems += [f"no such kind {kind!r}" for kind in self.kinds if kind not in KINDS]
         problems += [f"kind {kind}: no such page {name!r}" for kind, name in self.kinds.items()
                      if name not in self.pages]
@@ -397,9 +410,14 @@ class Routes:
 
     def probe_problems(self, switches: dict[str, bool]) -> list[str]:
         """A probe left empty where the site has the kind of page its feature
-        shows on (search, on a site with a search page)."""
-        return [f"probe {probe}: the site has {kind} pages, and names none"
-                for probe, kind in PROBE_KINDS.items() if self.has(kind, switches) and not self.probe(probe)]
+        shows on (search, on a site with a search page), and a search probe
+        with nothing to ask: `queries` gives the words, the keyword's
+        always and the others' where their switch is on."""
+        return ([f"probe {probe}: the site has {kind} pages, and names none"
+                 for probe, kind in PROBE_KINDS.items() if self.has(kind, switches) and not self.probe(probe)]
+                + [f"probe search: queries names no {query} (words the site's own pages answer)"
+                   for query, switch in QUERIES.items()
+                   if self.probe("search") and query not in self.queries and (switch is None or switches[switch])])
 
     def probe(self, kind: str) -> list[str]:
         """The pages a CSP-sweep interaction runs on, by name."""
