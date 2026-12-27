@@ -870,6 +870,18 @@ math {
     font-variant-numeric: normal;
 }
 
+/* Nor does it wrap, or take the prose's hyphenation. No browser breaks a
+   formula's row, but Chromium sized the formula's box as though it could:
+   where a word in it could be hyphenated (the "logistic" of an operator
+   name) or a row broken, a formula wider than its line was given a box
+   the line's width, and its last terms were drawn outside it. math.js
+   asks how wide the box is, so it took such a formula to fit, made no
+   scroller of it, and the page scrolled sideways instead (a phone at the
+   largest text size; test_browser_page_map). */
+math {
+    white-space: nowrap;
+}
+
 .math.display {
     display: block;
     margin: 1em 0;
