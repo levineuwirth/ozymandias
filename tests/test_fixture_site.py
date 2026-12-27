@@ -119,9 +119,12 @@ def build_site(build: fixture_variants.Build, site: Path, binary: str, signer: d
     build, the search index, the build-time stamp (`make stamp-build-time`)
     and the gate; then `make sign`, as deploy runs it. The two make stages
     run through the engine's make, which runs each only with its switch on
-    (signing with `signer`'s throwaway key). Each stage's result, by name."""
+    (signing with `signer`'s throwaway key). Each stage's result, by name;
+    last, what Git then shows of the tree, under the engine's site.gitignore
+    alone."""
     fixture_variants.copy_site(build, site, ENGINE)
     (site / "Makefile").write_text("include engine/engine.mk\n")
+    shutil.copy(ENGINE / "site.gitignore", site / ".gitignore")
     commit_all(site)
     env = script_env(SITE_ENV="production", SITE_ROOT=str(site), SITE_BINARY=binary)
 
@@ -142,6 +145,7 @@ def build_site(build: fixture_variants.Build, site: Path, binary: str, signer: d
     runs["gate"] = run(shutil.which("python3"), str(engine_path("tools/check-site.py")), "_site", timeout=300)
     runs["sign"] = subprocess.run(["make", "--no-print-directory", f"PY={sys.executable}", "sign"], cwd=site,
                                   env=env | signer, capture_output=True, text=True, timeout=300)
+    runs["tree"] = run("git", "status", "--porcelain", "--untracked-files=all")
     return runs
 
 
@@ -339,6 +343,16 @@ class FixtureBuilds(unittest.TestCase):
                         done = runs[stage]
                         self.assertEqual(done.returncode, 0, f"{stage}: {done.stdout[-3000:]}{done.stderr}")
                 self.assertNotIn("[ERROR]", runs["build"].stdout)
+
+    def test_a_build_leaves_the_tree_clean_under_the_engine_s_ignore_list(self):
+        # What these stages write is in site.gitignore, which a site copies
+        # (tests/test_gitignore.py holds each site to it); a file it lacks
+        # would dirty every site's tree, and `make deploy` refuses one.
+        for build in self.builds:
+            with self.subTest(build=build.name):
+                self.refused(build.name)
+                tree = self.runs[build.name]["tree"]
+                self.assertEqual((tree.returncode, tree.stdout), (0, ""), tree.stderr)
 
     @unittest.skipUnless(all(engine_path(p).is_file() for p in DOWNLOADS),
                          "no engine downloads (make download-pdfjs download-leaflet download-model)")

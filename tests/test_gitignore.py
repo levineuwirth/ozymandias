@@ -5,7 +5,9 @@
 private file the build would never serve (build/Site.hs `neverPublish`,
 tools/check-site.py PRIVATE_FILE_GLOBS) still reached the public mirror if
 .gitignore missed it (audit D03). Both lists are read from their sources,
-so a rule added to either without a matching ignore rule fails here.
+so a rule added to either without a matching ignore rule fails here. So
+does a site whose rules miss something the engine writes in its tree
+(site.gitignore).
 
 Run with: ``python3 -m unittest tests.test_gitignore``.
 """
@@ -115,6 +117,62 @@ class PrivateNamesAreIgnored(unittest.TestCase):
                 ["git", "check-ignore", "--no-index", "-q", f"{SAMPLE_DIR}/{name}"], cwd=SITE_ROOT
             )
             self.assertEqual(done.returncode, 1, f"{name} would be ignored")
+
+
+def written_patterns() -> list[str]:
+    """The patterns of the engine's site.gitignore: what it writes in a
+    site's tree."""
+    return [line.strip() for line in (ENGINE / "site.gitignore").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")]
+
+
+def written_sample(pattern: str) -> str:
+    """A path `pattern` ignores: a directory's is a file in it."""
+    path = pattern.lstrip("/").replace("**/", "a/b/").replace("*", "sample")
+    return path + "a" if path.endswith("/") else path
+
+
+@unittest.skipUnless(shutil.which("git"), "git not on PATH")
+class WhatTheEngineWritesIsIgnored(unittest.TestCase):
+    """Each site kept by hand the list of what the engine writes in it, from
+    another site's file and the engine's guide; a name the engine gained
+    (data/.tag-map-pieces.json, 2026-12-09) dirtied the tree of a site that
+    had not heard, and `make deploy` refuses a dirty tree (audit 2026-12-24,
+    X-10). The engine's site.gitignore is the list, and a site's rules cover
+    it."""
+
+    def ignored(self, rules: Path, paths: list[str]) -> set[str]:
+        """Those of `paths` that `rules` (an ignore file) ignores as a
+        repository's own .gitignore, judged in an empty repository: in the
+        site's tree a path under a link (its engine, a worktree's .venv)
+        stops git before it reads a rule."""
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q"], cwd=tmp, env=env, check=True)
+            shutil.copy(rules, Path(tmp) / ".gitignore")
+            done = subprocess.run(["git", "check-ignore", "--no-index", "--stdin"], cwd=tmp, env=env,
+                                  input="\n".join(paths) + "\n", capture_output=True, text=True)
+        self.assertIn(done.returncode, (0, 1), done.stderr)
+        return set(done.stdout.split())
+
+    def test_the_list_is_read_and_its_samples_are_its_own(self):
+        patterns = written_patterns()
+        self.assertIn("/data/footer/", patterns)
+        self.assertIn("/_site/", patterns)
+        self.assertGreater(len(patterns), 40)
+        samples = [written_sample(p) for p in patterns]
+        self.assertEqual(len(set(samples)), len(samples))
+        # Under the list alone each sample is ignored, and a site's own
+        # files are not.
+        kept = ["content/essays/a.md", "data/bibliography.bib", "static/images/plate.png", "site.yaml"]
+        self.assertEqual(self.ignored(ENGINE / "site.gitignore", samples + kept), set(samples))
+
+    def test_the_site_ignores_everything_the_engine_writes_in_it(self):
+        patterns = written_patterns()
+        samples = [written_sample(p) for p in patterns]
+        ignored = self.ignored(SITE_ROOT / ".gitignore", samples)
+        missing = [p for p, s in zip(patterns, samples) if s not in ignored]
+        self.assertEqual(missing, [], "copy each from engine/site.gitignore into the site's .gitignore")
 
 
 class TheEngineIgnoresWhatItWrites(unittest.TestCase):

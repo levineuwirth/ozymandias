@@ -1,0 +1,87 @@
+# What the engine writes in a site's tree and a site does not commit, as
+# .gitignore patterns from the site's root. Git cannot include one ignore
+# file in another, so a site copies these lines into its own .gitignore, and
+# tests/test_gitignore.py fails for a site whose rules miss one: a name
+# added here is then a failing test there, not a dirty tree that `make
+# deploy` refuses. tests/test_fixture_site.py builds the fixture under
+# exactly this file and requires a clean tree afterwards.
+#
+# Not here: what a site chooses to keep out of its repository (photographs,
+# scores, drafts), and the names the build refuses to publish, which the same
+# test already holds to build/Site.hs and tools/check-site.py.
+
+# The engine itself, linked beside the site (README, "A site"), its
+# compiler's output and the tools' environment (`make venv`).
+/engine
+/dist-newstyle/
+/.venv/
+
+# A build's output and Hakyll's store; `make dev` and `make watch` write
+# the -dev pair (build/Utils.hs).
+/_site/
+/_cache/
+/_site-dev/
+/_cache-dev/
+
+# The build's state (engine.mk, tools/build-freshness.sh,
+# tools/build-provenance.py, tools/build-inputs.py, tools/with-lock.sh).
+/data/build-start.txt
+/data/build-stamp.txt
+/data/last-build-seconds.txt
+/data/last-build-seconds.txt.tmp
+/data/rules-hash.txt
+/data/unpublished-hash.txt
+/data/last-build-commit.txt
+/data/last-build-engine.txt
+/data/last-full-rebuild.txt
+/data/.full-rebuild-pending
+/data/build-provenance.json
+/data/build-provenance.pending.json
+/data/build-inputs.json
+/data/build-inputs.json.tmp
+/data/.site-build.lock
+
+# What a build computes for its pages: each page's footer data and the map
+# pieces (build/FooterData.hs), the similar-links table and the semantic
+# index with its caches (tools/embed.py), the archive's index and state
+# with each snapshot's extracted text (tools/archive.py), and the
+# compression cache (tools/compress-assets.sh).
+/data/footer/
+/data/.tag-map-pieces.json
+/data/similar-links.json
+/data/semantic-index.bin
+/data/semantic-meta.json
+/data/embed-cache-*
+/data/.embed-start
+/data/archive-index.json
+/data/archive-state.json
+/archive/**/*.txt
+/archive/**/*.txt.sha256
+/data/.compress-cache/
+
+# Signing and deploying (tools/sign-site.sh, tools/asset-versions.py,
+# tools/build-inputs.py).
+/data/sign-manifest.txt
+/data/deployed-assets.json
+/data/deploy-filter.txt
+
+# Made from the site's images: WebP companions (tools/convert-images.sh),
+# dimension sidecars (tools/extract-dimensions.py), a photograph's EXIF and
+# palette sidecars (tools/extract-exif.py, tools/extract-palette.py), and
+# the record of what the tools made with what a build makes of it
+# (tools/derived_images.py, build/DerivedImages.hs). A WebP or a sidecar a
+# site means to keep is added with `git add -f`.
+/static/**/*.webp
+/content/**/*.webp
+**/*.dims.yaml
+/content/photography/**/*.exif.yaml
+/content/photography/**/*.palette.yaml
+/data/derived-images.json
+/data/pairings/
+
+# Where tools work and report: an import being assembled
+# (tools/music-import.py), build profiles (tools/profile-build.py), the
+# browser harness's results (tools/browser/).
+/.music-import/
+/.build-profiles/
+/.browser-runs/

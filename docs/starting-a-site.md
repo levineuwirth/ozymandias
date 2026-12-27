@@ -30,15 +30,15 @@ engine work before the skin, not during it.
 Start from `fixture-site/` for the shape and from the README's "A site" for
 the files. Beyond those:
 
-- **`.gitignore`.** The engine's tests require that every name the build
-  refuses to publish is also ignored (`tests/test_gitignore.py`), and the
-  tools write files a site should not commit: `static/**/*.webp`,
-  `content/**/*.webp`, `**/*.dims.yaml`, `data/derived-images.json`,
-  `data/pairings/`, `**/*.tmp`, `/IGNORE.txt`, and the `data/` build state
-  the README lists, with the footer data a build writes (`data/footer/`
-  and, since 2026-12-09, `data/.tag-map-pieces.json`). Copy an existing
-  site's and remove what the site does not have; a site made before then
-  adds the second by hand.
+- **`.gitignore`.** Start it with the lines of the engine's
+  `site.gitignore`: what the build and the tools write in a site's tree
+  (`_site/`, the `data/` build state, WebP companions, sidecars). Git
+  cannot include one ignore file in another, so they are copied, and
+  `tests/test_gitignore.py` fails when the engine's list gains a name the
+  site's rules lack. The same test requires that every name the build
+  refuses to publish is also ignored (`**/*.tmp`, `/IGNORE.txt` and the
+  rest; an existing site's file has them). Add what the site itself keeps
+  out of its repository.
 - **`site.yaml`.** A site whose source is not public leaves out
   `source-repo`, `forge-host` and `code-license` together (README,
   "`site.yaml`"). List only the sections the site has, with `address` and
