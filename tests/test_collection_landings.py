@@ -23,21 +23,15 @@ collection's landing in tests/test_blog_images.py.
 from __future__ import annotations
 
 import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, page, requires_cabal, run_site, write_site_config
 
 SECTIONS = ("blog", "poetry", "fiction")
 # The sections whose entries can make a sequence.
 READING = ("poetry", "fiction")
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 @requires_cabal
@@ -72,11 +66,7 @@ class CollectionLandings(unittest.TestCase):
             page(at / "unfinished/index.md", "title: Unfinished\nsequence: true\ndraft: true")
             page(at / "unfinished/one.md", "title: One\ndate: 2026-01-08\nnumber: 1")
         write_site_config(root)
-        # One worker: with several, a build of a site this small has failed
-        # in Hakyll's metadata cache before any page was compiled.
-        done = subprocess.run([str(site_binary()), "rebuild"], cwd=root,
-                              env=script_env(SITE_ENV="build", SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=300)
+        done = run_site(root, "rebuild", timeout=300, SITE_ENV="build")
         assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
 
     def read(self, path: str) -> str:

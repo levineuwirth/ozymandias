@@ -36,12 +36,11 @@ import html
 import json
 import posixpath
 import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, srcset_urls, write_site_config
+from tests._helpers import engine_path, page, requires_cabal, run_site, srcset_urls, write_site_config
 
 # Script data with a prefix of its closing tag, and markup in a string.
 SCRIPT = '{"a": "</scripture>", "b": "<a href=\'/essays/a/\'>A</a>"}'
@@ -87,9 +86,8 @@ A = ("The [script](tool.py), the [figure](fig/one.svg), "
 D = "The [script](a/tool.py) is A's; see [B](/essays/b/)."
 
 
-def page(path: Path, title: str, body: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\ntitle: {title}\ndate: 2026-01-01\n---\n\n{body}\n", encoding="utf-8")
+def essay(path: Path, title: str, body: str) -> None:
+    page(path, f"title: {title}\ndate: 2026-01-01", body)
 
 
 @requires_cabal
@@ -101,23 +99,19 @@ class BacklinkQuotes(unittest.TestCase):
         cls.root = root = Path(tmp.name)
         (root / "engine").symlink_to(engine_path(""))
         essays = root / "content/essays"
-        page(root / "content/index.md", "Home", "Home.")
-        page(essays / "a/index.md", "A", A)
+        essay(root / "content/index.md", "Home", "Home.")
+        essay(essays / "a/index.md", "A", A)
         for name in ("tool.py", "fig/one.svg", "fig/two.svg", "notes.txt", "field notes.txt",
                      "small.svg", "large.svg", "lake,summer.svg", "lake.svg", "one.gif", "two.gif"):
             (essays / "a" / name).parent.mkdir(parents=True, exist_ok=True)
             (essays / "a" / name).write_text("x\n", encoding="utf-8")
-        page(essays / "b/index.md", "B", "B.")
-        page(essays / "c/index.md", "C", "C.")
-        page(essays / "e/index.md", "E", "E.")
-        page(essays / "d.md", "D", D)
-        (root / "site.yaml").write_text(json.dumps(write_site_config(root)), encoding="utf-8")
+        essay(essays / "b/index.md", "B", "B.")
+        essay(essays / "c/index.md", "C", "C.")
+        essay(essays / "e/index.md", "E", "E.")
+        essay(essays / "d.md", "D", D)
+        write_site_config(root)
         for command in ("build", "footer-data", "build"):
-            # One worker: with several, a build of a site this small has
-            # failed in Hakyll's metadata cache (tests/test_blog_images.py).
-            done = subprocess.run([str(site_binary()), command], cwd=root,
-                                  env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                                  capture_output=True, text=True, timeout=240)
+            done = run_site(root, command, SITE_ENV="production")
             if done.returncode:
                 raise AssertionError(f"site {command} failed:\n{done.stdout[-3000:]}{done.stderr[-3000:]}")
 

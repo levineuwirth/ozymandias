@@ -28,7 +28,7 @@ import unittest
 from pathlib import Path
 
 from tests import fixture_variants
-from tests._helpers import ENGINE, record_derived, requires_cabal, script_env, site_binary
+from tests._helpers import ENGINE, record_derived, requires_cabal, run_site, script_env
 
 SERIES = "content/photography/fixture-series"
 
@@ -44,12 +44,12 @@ class PhotographPairings(unittest.TestCase):
         # A file of a variant's name beside the second frame, which no
         # tool made of it.
         shutil.copy(self.site / SERIES / "one.w480.jpg", self.site / SERIES / "two.w480.jpg")
-        self.env = script_env(SITE_ENV="production", SITE_ROOT=str(self.site), SITE_THREADS="1")
+        self.settings = {"SITE_ENV": "production", "SITE_ROOT": str(self.site)}
+        self.env = script_env(**self.settings)
         self.run_site("footer-data")
 
     def run_site(self, command: str) -> str:
-        done = subprocess.run([str(site_binary()), command], cwd=self.site, env=self.env,
-                              capture_output=True, text=True, timeout=600)
+        done = run_site(self.site, command, timeout=600, **self.settings)
         self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-3000:])
         return done.stdout + done.stderr
 
@@ -154,8 +154,7 @@ class PhotographPairings(unittest.TestCase):
         self.assertEqual(self.updated(self.run_site("build")), set())
 
     def test_the_build_and_the_tools_read_one_version(self):
-        done = subprocess.run([str(site_binary()), "shared-rules"], cwd=self.site, env=self.env,
-                              capture_output=True, text=True, timeout=120)
+        done = run_site(self.site, "shared-rules", timeout=120, **self.settings)
         self.assertEqual(done.returncode, 0, done.stderr)
         tool = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
                                "import derived_images; print(derived_images.VERSION)", str(ENGINE / "tools")],

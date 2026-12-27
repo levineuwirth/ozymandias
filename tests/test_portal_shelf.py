@@ -18,17 +18,11 @@ site:
 from __future__ import annotations
 
 import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
+from tests._helpers import engine_path, page, requires_cabal, run_site, write_site_config
 
 
 @requires_cabal
@@ -68,9 +62,7 @@ class PortalShelf(unittest.TestCase):
                      {"name": "Notebook", "tag": "notebook", "facet": "form"},
                      {"name": "Notes", "tag": "notes", "facet": "subject"}],
             switches={"portal-shelf": True, "tag-map": True})
-        cls.done = subprocess.run([str(site_binary()), "rebuild"], cwd=root,
-                                  env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                                  capture_output=True, text=True, timeout=240)
+        cls.done = run_site(root, "rebuild", SITE_ENV="production")
         home = root / "_site/index.html"
         cls.home = home.read_text(encoding="utf-8") if home.is_file() else ""
         notes = root / "_site/notes/index.html"

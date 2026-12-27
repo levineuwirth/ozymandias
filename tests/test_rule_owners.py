@@ -21,13 +21,12 @@ read here only for where each file goes.
 
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, requires_cabal, run_site, write_site_config
 
 # What sits beside pages: scripts, images, documents, data, the sidecars
 # the build reads, a monogram by each of its names.
@@ -112,13 +111,10 @@ class OneRuleForOneItem(unittest.TestCase):
                        "static/favicon.svg"):
             self.assertTrue(engine_path(shadow).is_file(), shadow)
             (self.root / shadow).write_text("", encoding="utf-8")
-        config = write_site_config(self.root, sections=SECTIONS, standalone=STANDALONE, switches=SWITCHES)
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
+        write_site_config(self.root, sections=SECTIONS, standalone=STANDALONE, switches=SWITCHES)
 
     def site(self, environment: str, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([str(site_binary()), *args], cwd=self.root,
-                              env=script_env(SITE_ENV=environment, SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=240)
+        return run_site(self.root, *args, SITE_ENV=environment)
 
     def routes(self, environment: str) -> dict[str, list[str]]:
         checked = self.site(environment, "build", "--dry-run")
@@ -172,10 +168,9 @@ class OneRuleForOneItem(unittest.TestCase):
     def test_the_check_is_the_build_s(self):
         # What this module relies on: the dry run refuses what a build
         # refuses. A feed at sitemap.xml is two rules for one item.
-        config = write_site_config(self.root, sections=SECTIONS, standalone=STANDALONE, switches=SWITCHES,
-                                   feeds=[{"path": "sitemap.xml", "title": "Notes", "description": "Notes.",
-                                           "sections": ["blog"], "advertise": True, "limit": 30}])
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
+        write_site_config(self.root, sections=SECTIONS, standalone=STANDALONE, switches=SWITCHES,
+                          feeds=[{"path": "sitemap.xml", "title": "Notes", "description": "Notes.",
+                                  "sections": ["blog"], "advertise": True, "limit": 30}])
         done = self.site("build", "build", "--dry-run")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("Two or more rules compile the same item", done.stdout + done.stderr)
@@ -208,14 +203,12 @@ class SharedScoreFragments(unittest.TestCase):
             (self.root / f"content/works/{name}.md").write_text(SCORED.format(title=name), encoding="utf-8")
         self.fragment = self.root / "content/works/scores/sample.svg"
         self.fragment.write_text(FRAGMENT.format("engraved-once"), encoding="utf-8")
-        config = write_site_config(
+        write_site_config(
             self.root, standalone=[s for s in STANDALONE if s["scores"]], switches={"music": True},
             sections=[s for s in SECTIONS if s["dir"] != "photography"])
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
 
     def site(self, command: str) -> None:
-        done = subprocess.run([str(site_binary()), command], cwd=self.root, env=script_env(SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=240)
+        done = run_site(self.root, command)
         self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-3000:])
 
     def pages(self) -> list[str]:

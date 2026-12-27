@@ -38,7 +38,7 @@ from pathlib import Path
 
 from tests import fixture_variants
 from tests._browser import BrowserCase, BROWSERS, enforcing_csp, requires_browser, site_server
-from tests._helpers import ENGINE, engine_path, requires_cabal, script_env, site_binary
+from tests._helpers import ENGINE, commit_all, engine_path, requires_cabal, script_env, site_binary
 
 TOOL = engine_path("tools/asset-versions.py")
 ESSAY = "/essays/long/"
@@ -67,10 +67,7 @@ def build(site: Path, change=None) -> Path:
     (site / "Makefile").write_text("include engine/engine.mk\n")
     if change:
         change(site)
-    git = ["git", "-c", "user.email=fixture@example.org", "-c", "user.name=Fixture",
-           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
-    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "the fixture site"]):
-        subprocess.run(git + args, cwd=site, check=True, capture_output=True)
+    commit_all(site)
     binary = str(site_binary())
     env = script_env(SITE_ENV="production", SITE_ROOT=str(site), SITE_BINARY=binary)
     for args in ([binary, "footer-data"], [binary, "build"],

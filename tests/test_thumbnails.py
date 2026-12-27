@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests._helpers import engine_path, load_tool, script_env, stub_bin
+from tests._helpers import CWEBP, engine_path, load_tool, script_env, stub_bin
 
 
 generate_thumbnails = load_tool("generate-thumbnails.py", register=True)
@@ -1117,15 +1117,6 @@ class OwnershipTests(unittest.TestCase):
         self.assertIn("nothing was written", err.getvalue())
         self.assertEqual(set(self.files()), {"view.jpg"})
 
-
-
-# cwebp <options> <image> -o <companion>: a stand-in that writes what a
-# conversion depends on, the image's name and bytes. The image is the
-# argument before -o.
-CWEBP = """#!/bin/sh
-while [ "$1" != "-o" ]; do image=$1; shift; done
-{ printf '%s:' "$(basename "$image")"; cat "$image"; } > "$2"
-"""
 
 
 @unittest.skipUnless(HAVE_PILLOW, "Pillow not installed")

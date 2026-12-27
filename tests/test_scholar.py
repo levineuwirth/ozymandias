@@ -21,7 +21,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, requires_cabal, run_site, write_site_config
 
 PAPER = """---
 title: "A <em>Sharp</em> Bound & Its Limits"
@@ -95,8 +95,7 @@ class ScholarlyPages(unittest.TestCase):
         self.configure()
 
     def configure(self, **overrides) -> None:
-        config = write_site_config(self.root, **overrides)
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
+        write_site_config(self.root, **overrides)
 
     def write(self, path: str, text: str) -> None:
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -107,9 +106,7 @@ class ScholarlyPages(unittest.TestCase):
         (self.root / path).write_bytes(b"%PDF-1.4\n%" + marker + b"\n")
 
     def site(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([str(site_binary()), *args], cwd=self.root,
-                              env=script_env(SITE_ENV="build", SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=600)
+        return run_site(self.root, *args, timeout=600, SITE_ENV="build")
 
     def refused(self, *needles: str) -> None:
         done = self.site("build", "--dry-run")

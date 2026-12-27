@@ -54,8 +54,8 @@ import time
 import unittest
 from pathlib import Path
 
-from tests._helpers import (CABAL_PROJECT, engine_path, record_derived, requires_cabal, script_env, site_binary,
-                            srcset_urls, stub_bin, write_site_config)
+from tests._helpers import (CABAL_PROJECT, engine_path, page, record_derived, requires_cabal, run_site,
+                            script_env, site_binary, srcset_urls, stub_bin, write_site_config)
 
 NOTEBOOK = {"dir": "blog", "address": "notebook", "title": "Notebook", "kind": "Note", "dingbat": None}
 FEED = {"path": "feed.xml", "title": "Notes", "description": "Notes.", "sections": ["blog"],
@@ -67,11 +67,6 @@ PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4
 DRAFTED = b"RIFF\x1a\x00\x00\x00WEBPVP8 the draft's lake"
 AUTHORED = b"RIFF\x1a\x00\x00\x00WEBPVP8 made by its author"
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h4v4z"/></svg>\n'
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 def image(path: Path) -> None:
@@ -154,8 +149,7 @@ class Site(unittest.TestCase):
         self.configure(sections=[NOTEBOOK])
 
     def configure(self, **settings) -> None:
-        config = write_site_config(self.root, **{"feeds": [FEED], **settings})
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
+        write_site_config(self.root, **{"feeds": [FEED], **settings})
 
     def files(self, under: str = "notebook", site: str = "_site") -> set[str]:
         out = self.root / site
@@ -181,11 +175,7 @@ class Site(unittest.TestCase):
 @requires_cabal
 class BlogImages(Site):
     def site(self, command: str, environment: str = "build", stops: bool = False) -> str:
-        # One worker: with several, a build of a site this small has failed
-        # in Hakyll's metadata cache before any page was compiled.
-        done = subprocess.run([str(site_binary()), *command.split()], cwd=self.root,
-                              env=script_env(SITE_ENV=environment, SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=240)
+        done = run_site(self.root, *command.split(), SITE_ENV=environment)
         (self.assertNotEqual if stops else self.assertEqual)(
             done.returncode, 0, done.stdout[-3000:] + done.stderr[-3000:])
         return done.stdout + done.stderr
@@ -214,8 +204,7 @@ class BlogImages(Site):
 
     def test_the_withheld_images_are_listed_with_the_drafts(self):
         # What the freshness check and the snapshot ask about (tools/unpublished.py).
-        done = subprocess.run([str(site_binary()), "list-unpublished"], cwd=self.root, env=script_env(),
-                              capture_output=True, text=True, timeout=60)
+        done = run_site(self.root, "list-unpublished", timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.splitlines(), [
             "file content/blog/alone.webp", "file content/blog/nobody.svg", "file content/blog/secret.md",

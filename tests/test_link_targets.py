@@ -30,8 +30,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import (CABAL_PROJECT, engine_path, requires_cabal, script_env, site_binary,
-                            write_site_config)
+from tests._helpers import CABAL_PROJECT, engine_path, page, requires_cabal, run_site, write_site_config
 
 HOSTS = ["example.org", "www.example.org"]   # write_site_config's host
 
@@ -87,9 +86,8 @@ MARK = {"SamePage": None, "SitePage": "link-internal", "SiteFile": "link-interna
         "OtherHost": "link-external", "OtherScheme": None}
 
 
-def page(path: Path, title: str, body: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\ntitle: {title}\ndate: 2026-01-01\n---\n\n{body}\n", encoding="utf-8")
+def essay(path: Path, title: str, body: str) -> None:
+    page(path, f"title: {title}\ndate: 2026-01-01", body)
 
 
 @requires_cabal
@@ -128,23 +126,19 @@ class OnePageAndTheGraph(unittest.TestCase):
         cls.root = root = Path(tmp.name)
         (root / "engine").symlink_to(engine_path(""))
         essays = root / "content/essays"
-        page(root / "content/index.md", "Home", "Home.")
+        essay(root / "content/index.md", "Home", "Home.")
         # One link to a paragraph: a paragraph with no page link in it is
         # in the graph for nothing.
         body = "\n\n".join(f"See [{text}]({url})." for text, url, _, _ in CASES)
-        page(essays / "a/index.md", "A", body + "\n\n## Atlas {#atlas}\n\nThe atlas.")
+        essay(essays / "a/index.md", "A", body + "\n\n## Atlas {#atlas}\n\nThe atlas.")
         for name in ("tool.py", "data/table.csv", "notes.txt", "paper.pdf"):
             (essays / "a" / name).parent.mkdir(parents=True, exist_ok=True)
             (essays / "a" / name).write_text("x\n", encoding="utf-8")
         for name in PAGES:
-            page(essays / name / "index.md", name.upper(), f"{name.upper()}.")
-        page(essays / "f.md", "F", "F.")
-        (root / "site.yaml").write_text(json.dumps(write_site_config(root)), encoding="utf-8")
-        # One worker: with several, a build of a site this small has failed
-        # in Hakyll's metadata cache (tests/test_blog_images.py).
-        done = subprocess.run([str(site_binary()), "build"], cwd=root,
-                              env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=240)
+            essay(essays / name / "index.md", name.upper(), f"{name.upper()}.")
+        essay(essays / "f.md", "F", "F.")
+        write_site_config(root)
+        done = run_site(root, "build", SITE_ENV="production")
         if done.returncode:
             raise AssertionError(f"site build failed:\n{done.stdout[-3000:]}{done.stderr[-3000:]}")
         cls.a = (root / "_site/essays/a/index.html").read_text(encoding="utf-8")

@@ -150,6 +150,43 @@ def script_env(path: Path | str | None = None, **overrides: str) -> dict[str, st
     return env
 
 
+def run_site(root: Path, *args: str, timeout: float = 240, input: str | None = None,
+             **env: str) -> subprocess.CompletedProcess[str]:
+    """The generator run in `root` (a scratch site) with `args`, its output
+    captured, under script_env with `env` on top; it reads `input`, or
+    nothing. One worker, unless `env` says otherwise: with several, a build
+    of a site this small has failed in Hakyll's metadata cache before any
+    page was compiled."""
+    reads = {"input": input} if input is not None else {"stdin": subprocess.DEVNULL}
+    return subprocess.run([str(site_binary()), *args], cwd=root, **reads,
+                          env=script_env(**{"SITE_THREADS": "1", **env}),
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def page(path: Path, front: str, body: str = "Body.") -> None:
+    """A Markdown source at `path`: `front` as its front matter, then `body`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
+
+
+def commit_all(where: Path, message: str = "the fixture site") -> None:
+    """`where` made a repository holding one commit of everything in it. The
+    commit ignores the user's signing and hooks, which could fail it."""
+    git = ["git", "-c", "user.email=fixture@example.org", "-c", "user.name=Fixture",
+           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", message]):
+        subprocess.run(git + args, cwd=where, check=True, capture_output=True)
+
+
+# cwebp <options> <image> -o <companion>: a stand-in that writes what a
+# conversion depends on, the image's name and what it holds. The image is
+# the argument before -o.
+CWEBP = """#!/bin/sh
+while [ "$1" != "-o" ]; do image=$1; shift; done
+{ printf '%s:' "$(basename "$image")"; cat "$image"; } > "$2"
+"""
+
+
 def stub_bin(directory: Path, names: Iterable[str], script: str) -> Path:
     """Write `script` as an executable under each of `names` in
     `directory`, for a test to put in front of the real commands."""

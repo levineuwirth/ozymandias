@@ -19,7 +19,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, page, requires_cabal, run_site, write_site_config
 
 PROJECTS = """projects:
   - id: kernel
@@ -39,11 +39,6 @@ PROJECTS = """projects:
     start: July 2025
     description: No languages.
 """
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 def scratch(root: Path, projects: str = PROJECTS) -> None:
@@ -70,9 +65,7 @@ def scratch(root: Path, projects: str = PROJECTS) -> None:
 
 
 def build(root: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([str(site_binary()), "rebuild"], cwd=root,
-                          env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                          capture_output=True, text=True, timeout=240)
+    return run_site(root, "rebuild", SITE_ENV="production")
 
 
 def languages(html: str) -> list[str]:

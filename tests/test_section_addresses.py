@@ -22,17 +22,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, page, requires_cabal, run_site, write_site_config
 
 NOTEBOOK = {"dir": "blog", "address": "notebook", "title": "Notebook", "kind": "Note", "dingbat": None}
 WRITING = {"dir": "essays", "address": "writing", "title": "Writing & Such", "kind": "Piece", "dingbat": None}
 FEED = {"path": "feed.xml", "title": "Notes", "description": "Notes.", "sections": ["blog"],
         "advertise": True, "limit": 30}
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 @requires_cabal
@@ -45,14 +40,10 @@ class SectionAddresses(unittest.TestCase):
         page(self.root / "content/index.md", "title: Home\nhome: true", "Home.")
 
     def configure(self, **settings) -> None:
-        config = write_site_config(self.root, **settings)
-        (self.root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
+        write_site_config(self.root, **settings)
 
     def site(self, *args: str) -> subprocess.CompletedProcess[str]:
-        # One worker: with several, a build of a site this small has failed
-        # in Hakyll's metadata cache before any page was compiled.
-        return subprocess.run([str(site_binary()), *args], cwd=self.root, env=script_env(SITE_THREADS="1"),
-                              capture_output=True, text=True, timeout=240)
+        return run_site(self.root, *args)
 
     def built(self) -> set[str]:
         done = self.site("rebuild")

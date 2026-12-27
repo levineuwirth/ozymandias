@@ -24,28 +24,20 @@ site (Tags.hs, TagMap.hs):
 
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, requires_cabal, script_env, site_binary, write_site_config
+from tests._helpers import engine_path, page, requires_cabal, run_site, write_site_config
 
 PLAIN = {"template": "page.html", "context": "page", "scores": False, "dingbat": None, "flags": []}
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 @requires_cabal
 class TagPages(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.binary = site_binary()
         tmp = tempfile.TemporaryDirectory(prefix="tag-pages-")
         cls.addClassCleanup(tmp.cleanup)
         cls.root = root = Path(tmp.name)
@@ -80,7 +72,7 @@ class TagPages(unittest.TestCase):
         for n in range(75):
             page(root / f"content/essays/day-rev-{n:03d}.md",
                  f"title: Day Rev {n:03d}\ndate: 2024-02-01\nrevised: 2026-08-01\ntags: [sameday]")
-        config = write_site_config(
+        write_site_config(
             root,
             portals=[{"name": "Notes", "tag": "notes", "facet": "subject"},
                      {"name": "Test", "tag": "test", "facet": "research"}],
@@ -89,15 +81,12 @@ class TagPages(unittest.TestCase):
                         PLAIN | {"source": "content/revised.md", "route": "revised.html"},
                         PLAIN | {"source": "content/undated-many.md", "route": "undated-many.html"}],
             switches={"tag-map": True, "library": True})
-        (root / "site.yaml").write_text(json.dumps(config), encoding="utf-8")
         # A production build: drafts are withheld (Drafts.hs). As make build
         # runs it: a piece's detail of the map reaches its page through its
         # footer file, which footer-data writes from the first pass's
         # drawings, and the second pass renders (FooterData.hs).
         for command in ("rebuild", "footer-data", "build"):
-            cls.done = subprocess.run([str(cls.binary), command], cwd=root,
-                                      env=script_env(SITE_ENV="production", SITE_THREADS="1"),
-                                      capture_output=True, text=True, timeout=240)
+            cls.done = run_site(root, command, SITE_ENV="production")
             if cls.done.returncode:
                 break
 
@@ -266,9 +255,7 @@ class FeaturedPhotographs(unittest.TestCase):
             page(root / "content/tag-meta/photography/crowd.md",
                  "featured:\n  - content/photography/oldest.md")
             write_photo_site_config(root)
-            done = subprocess.run([str(site_binary()), "rebuild"], cwd=root,
-                                  env=script_env(SITE_THREADS="1"),
-                                  capture_output=True, text=True, timeout=240)
+            done = run_site(root, "rebuild")
             self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr)
             place = (root / "_site/photography/place/index.html").read_text(encoding="utf-8")
             self.assertIn('class="photography-grid"', place)

@@ -63,18 +63,19 @@ MODULES = [
     "test_lint", "test_mtg_previews", "test_nginx_cache",
     "test_override_review", "test_photo_tools", "test_pin_check", "test_popup_providers",
     "test_preserve", "test_profile_build", "test_prune_site", "test_run_browser",
-    "test_score_reader", "test_serve", "test_served", "test_sitediff", "test_sitelib",
+    "test_score_reader", "test_scratch_site", "test_serve", "test_served", "test_sitediff", "test_sitelib",
     "test_switches", "test_target",
     "test_test_clean", "test_thumbnails", "test_viz_lifecycle", "test_wikilink_routes",
     "test_with_lock",
 ]
 SITE_CI = "tests/ci.yaml"
 
-# What a stock runner lacks, as a test module names it: the generator, a
-# built _site, a browser, the media and search tools, and the rehearsals
-# that run only when asked (RUN_ANUBIS_TESTS and the like).
+# What a stock runner lacks, as a test module names it: the generator (by
+# its binary, or run through tests/_helpers.py's run_site), a built _site,
+# a browser, the media and search tools, and the rehearsals that run only
+# when asked (RUN_ANUBIS_TESTS and the like).
 RUNNER_LACKS = re.compile(
-    r"requires_cabal|requires_browser|site_binary|RUN_[A-Z]+_TESTS|(?<![A-Za-z0-9_])_site\b"
+    r"requires_cabal|requires_browser|site_binary|run_site|RUN_[A-Z]+_TESTS|(?<![A-Za-z0-9_])_site\b"
     r"|\b(?:cabal|magick|exiftool|pagefind|brotli|docker|cwebp)\b")
 
 

@@ -33,7 +33,7 @@ import yaml
 from bs4 import BeautifulSoup
 
 from tests import fixture_variants, switch_checks, target
-from tests._helpers import ENGINE, engine_path, load_tool, requires_cabal, script_env, site_binary
+from tests._helpers import ENGINE, commit_all, engine_path, load_tool, requires_cabal, script_env, site_binary
 
 FIXTURE = engine_path("fixture-site")
 REGISTRY = engine_path("switches.yaml")
@@ -122,11 +122,7 @@ def build_site(build: fixture_variants.Build, site: Path, binary: str, signer: d
     (signing with `signer`'s throwaway key). Each stage's result, by name."""
     fixture_variants.copy_site(build, site, ENGINE)
     (site / "Makefile").write_text("include engine/engine.mk\n")
-    # The commit ignores the user's signing and hooks, which could fail it.
-    git = ["git", "-c", "user.email=fixture@example.org", "-c", "user.name=Fixture",
-           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
-    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "the fixture site"]):
-        subprocess.run(git + args, cwd=site, check=True, capture_output=True)
+    commit_all(site)
     env = script_env(SITE_ENV="production", SITE_ROOT=str(site), SITE_BINARY=binary)
 
     def run(*args, timeout=600):
@@ -174,10 +170,7 @@ class CacheRecord(unittest.TestCase):
         self.site = Path(tmp.name) / "site"
         minimal = next(b for b in fixture_variants.builds() if b.name == "minimal")
         fixture_variants.copy_site(minimal, self.site, ENGINE)
-        git = ["git", "-c", "user.email=fixture@example.org", "-c", "user.name=Fixture",
-               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
-        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "the fixture site"]):
-            subprocess.run(git + args, cwd=self.site, check=True, capture_output=True)
+        commit_all(self.site)
         self.binary = str(site_binary())
         self.env = script_env(SITE_ENV="production", SITE_ROOT=str(self.site), SITE_BINARY=self.binary)
         self.record = self.site / "_cache/engine-sources"

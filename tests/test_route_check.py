@@ -14,13 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import (PHOTOGRAPHY_SECTION, load_tool, requires_cabal, script_env, site_binary,
+from tests._helpers import (PHOTOGRAPHY_SECTION, load_tool, page, requires_cabal, run_site,
                             write_photo_site_config, write_site_config)
-
-
-def page(path: Path, front: str, body: str = "Body.") -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{front}\n---\n\n{body}\n", encoding="utf-8")
 
 
 def scratch_site(root: Path) -> None:
@@ -42,8 +37,7 @@ def scratch_site(root: Path) -> None:
 class RouteCheckTests(unittest.TestCase):
     def run_site(self, root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         write_photo_site_config(root)
-        return subprocess.run([str(site_binary()), *args], cwd=root, env=script_env(),
-                              capture_output=True, text=True, timeout=120)
+        return run_site(root, *args, timeout=120)
 
     def test_list_routes_names_every_claimant(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -73,9 +67,8 @@ class RouteCheckTests(unittest.TestCase):
                 if on:
                     write_site_config(Path(directory), switches={"music": True, "photography": True, "maps": True},
                                       sections=config["sections"] + [music, PHOTOGRAPHY_SECTION])
-                done = subprocess.run([str(site_binary()), "expand-tags"], cwd=directory,
-                                      input="photography//denmark/harbor\nmusic\nnotes/a/\n",
-                                      env=script_env(), capture_output=True, text=True, timeout=60)
+                done = run_site(Path(directory), "expand-tags", timeout=60,
+                                input="photography//denmark/harbor\nmusic\nnotes/a/\n")
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertEqual(done.stdout.splitlines(),
                                  [*photo, "photography/denmark", "photography/denmark/harbor", *kept, "notes", "notes/a"])
@@ -115,8 +108,7 @@ class RouteCheckTests(unittest.TestCase):
                 config = write_photo_site_config(root)
                 config = write_site_config(root, switches={**config["switches"], "music": True},
                                            sections=config["sections"] + [music])
-                done = subprocess.run([str(site_binary()), "list-routes"], cwd=root, env=script_env(SITE_ENV="production"),
-                                      capture_output=True, text=True, timeout=120)
+                done = run_site(root, "list-routes", timeout=120, SITE_ENV="production")
                 self.assertEqual(done.returncode, 0, done.stderr)
                 routed = {line.split("\t")[1] for line in done.stdout.splitlines()}
                 for source in sources:
@@ -176,8 +168,7 @@ class RouteCheckTests(unittest.TestCase):
                 if also:
                     page(root / also, "title: Also\ndate: 2026-01-02\ntags: [stats]")
                 write_site_config(root, switches=switches, **changes)
-                done = subprocess.run([str(site_binary()), "build"], cwd=root, env=script_env(),
-                                      capture_output=True, text=True, timeout=120)
+                done = run_site(root, "build", timeout=120)
                 if refusal:
                     self.assertNotEqual(done.returncode, 0)
                     self.assertIn(refusal, done.stderr)

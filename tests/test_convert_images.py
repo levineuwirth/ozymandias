@@ -54,15 +54,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests._helpers import engine_path, script_env, stub_bin
+from tests._helpers import CWEBP, engine_path, script_env, stub_bin
 
-# cwebp <options> <image> -o <companion>: writes the image's name and
-# what the image holds, as a conversion depends on both. The image is the
-# argument before -o.
-CWEBP = """#!/bin/sh
-while [ "$1" != "-o" ]; do image=$1; shift; done
-{ printf '%s:' "$(basename "$image")"; cat "$image"; } > "$2"
-"""
 TOOLS = ("convert-images.sh", "convert_images.py", "derived_images.py", "sitelib.py",
          "generate-thumbnails.py", "photo_naming.py")
 
