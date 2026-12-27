@@ -667,6 +667,17 @@ class EngineDefaultsTests(unittest.TestCase):
         static = engine_path("static")
         self.assertEqual(sorted(u for u in named if not (static / u.lstrip("/")).is_file()), [])
 
+    def test_every_link_icon_is_drawn_by_a_rule(self):
+        # The icons are the engine's files; the rules that draw the brands'
+        # are a site's (the fixture's site.css has the set). Four with no
+        # rule anywhere, and no name from the link classifier, sat here
+        # until the audit of 2026-12-24 (X-12).
+        css = "".join(path.read_text() for root in ("static/css", "fixture-site/static/css")
+                      for path in sorted(engine_path(root).rglob("*.css")))
+        icons = sorted(path.name for path in engine_path("static/images/link-icons").glob("*.svg"))
+        self.assertGreater(len(icons), 20)
+        self.assertEqual([name for name in icons if f"/images/link-icons/{name}" not in css], [])
+
     def test_each_image_is_the_size_the_engine_declares(self):
         head = engine_path("templates/partials/head.html").read_text()
         declared = {}

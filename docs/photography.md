@@ -369,6 +369,13 @@ content/photography/**/*.psd
 
 Until that script exists, Phase 1 + 2 work with manually prepared JPEGs.
 
+*As built since:* two hand tools for many photographs at once.
+`tools/import-photos.sh` does the same work for a batch, from a
+tab-separated manifest (one exiftool call for the batch, not two per
+photograph), and `tools/photo-manifest.sh <dir> --prefix <name>` drafts
+that manifest from a directory: a line per photograph, in order of
+capture, to be edited before the import. Each says the rest at its head.
+
 ### Build-pipeline integration
 
 New steps slot into the Makefile alongside the existing `convert-images` and `pdf-thumbs` targets, all gated on tool availability (skipped with a notice if missing, matching the `embed.py` pattern).
