@@ -889,7 +889,7 @@ dotsField ctxKey metaKey = field ctxKey $ \item -> do
 --
 -- When @confidence: proved@ (or @proven@) is in effect, the arrow is
 -- suppressed: a proof either holds or it does not, so tracking trend on
--- a binary-after-the-fact value is incoherent (MARKS.md §4.3). If the
+-- a binary-after-the-fact value is incoherent (docs/marks.md §4.3). If the
 -- frontmatter sets both @confidence: proved@ and @confidence-history:@
 -- the build emits a warning and the history is ignored.
 confidenceTrendField :: Context String
@@ -950,7 +950,7 @@ confidenceTrendField = field "confidence-trend" $ \item -> do
 --   Formula:  raw   = conf/100 · 0.6 + (ev − 1)/4 · 0.4   (0–1)
 --             score = clamp₀₋₁₀₀(round(raw · 100))
 --
---   The @confidence: proved@ (or @proven@) sentinel — see MARKS.md §4.3 —
+--   The @confidence: proved@ (or @proven@) sentinel — see docs/marks.md §4.3 —
 --   substitutes @conf = 100@ in the formula. Evidence still varies, so
 --   trust is not pinned to 100; a complete proof with weak supporting
 --   apparatus (evidence=1) lands at 60, the same as a numeric
@@ -1018,7 +1018,7 @@ peerStatusField = field "peer-status" $ \item -> do
                         noResult "invalid peer-status"
 
 -- | @$peer-status-display$@: human-readable form of the @peer-status@
---   value, suitable for the compact-row chip text. Per MARKS.md §4.1 the
+--   value, suitable for the compact-row chip text. Per docs/marks.md §4.1 the
 --   display strings are:
 --
 --     * @under-review@   → @"under review"@   (hyphen → space)
@@ -2437,7 +2437,7 @@ rightsContext =
 --   Photography pages do not include the essay context's epistemic,
 --   bibliography, backlinks, similar-links, or TOC fields — none of
 --   those apply to visual content. See
---   @PHOTOGRAPHY.md@ for the design rationale.
+--   @docs/photography.md@ for the design rationale.
 --
 --   Exposed template variables:
 --     @$photography$@   — flag, gates @photography.css@ in head.html

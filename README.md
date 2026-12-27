@@ -30,6 +30,12 @@ small site of this shape that the engine's own tests build.
 order to build it in, the files the engine's tests read of it, and what
 earlier sites had to find out.
 
+Three features have a design record under `docs/`, which their code cites:
+`docs/photography.md` (the photography section), `docs/marks.md` (the
+monogram and the epistemic figure) and `docs/archive.md` (preserved copies
+of cited works). Each says at its head which parts are the design and
+which are the history of building it.
+
 ## Building
 
 Run the commands below from the site directory (`my-site/` above). Paths in

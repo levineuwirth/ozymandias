@@ -3,7 +3,7 @@
 # Unlike PDF.js / Leaflet (servable assets downloaded at build time and
 # gitignored), monolith is a build-time *executable*: the binary itself is
 # committed at tools/bin/monolith so `git clone` -> `make build` needs no
-# network fetch and stays reproducible from a bare clone. See ARCHIVE.md.
+# network fetch and stays reproducible from a bare clone. See docs/archive.md.
 #
 # To re-vendor (version bump, or a build host on a different architecture):
 #   1. Download the matching asset from

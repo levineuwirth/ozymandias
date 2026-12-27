@@ -27,7 +27,7 @@
 #   * uv + .venv (Pillow + colorthief + pyyaml) for sidecar extraction
 #
 # Originals are NEVER copied into the repo verbatim — only the resized
-# delivery JPEG. Per PHOTOGRAPHY.md, originals live outside source
+# delivery JPEG. Per docs/photography.md, originals live outside source
 # control (your local archive, NAS, or backup).
 
 set -euo pipefail
@@ -123,7 +123,7 @@ fi
 # Layout
 # ---------------------------------------------------------------------------
 
-# Two shapes, per PHOTOGRAPHY.md:
+# Two shapes, per docs/photography.md:
 #
 #   standalone   content/photography/<slug>/index.md  + photo.jpg
 #   series child content/photography/<series>/<slug>.md + <slug>.jpg
@@ -273,7 +273,7 @@ echo "import-photo: generating responsive variants..."
 # is gitignored and is regenerated from the delivered JPEG, which this
 # script has just stripped: on any other machine regeneration yields width
 # and height and nothing else. Frontmatter is tracked and authoritative
-# (PHOTOGRAPHY.md). `geo` is deliberately NOT carried across: the sidecar
+# (docs/photography.md). `geo` is deliberately NOT carried across: the sidecar
 # holds coordinates at full precision, Hakyll rounds them at render time,
 # and writing them into frontmatter would commit exact positions to a
 # public repository around that gate.

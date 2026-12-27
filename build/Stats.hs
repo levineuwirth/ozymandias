@@ -879,7 +879,7 @@ renderEpistemic total ws wc wi we =
 -- denominator (total pieces of that type), @mrMonogram@ is the count
 -- with a co-located @mark.svg@, and @mrFigure@ is the count with
 -- @status:@ frontmatter (which is what triggers the epistemic figure
--- per MARKS.md §3.1).
+-- per docs/marks.md §3.1).
 data MarkRow = MarkRow
     { mrLabel    :: String
     , mrCount    :: Int

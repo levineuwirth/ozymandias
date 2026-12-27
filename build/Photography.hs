@@ -13,7 +13,7 @@
 --     * @/photography/feed.xml@ Atom feed
 --     * @/photography/map/@ Leaflet map (Phase 4)
 --
---   See @PHOTOGRAPHY.md@ at the repo root for the full design and
+--   See @docs/photography.md@ for the full design and
 --   phased implementation plan.
 module Photography
     ( photographyRules

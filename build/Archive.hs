@@ -23,7 +23,7 @@
 --   does not run first (no @.venv@, a direct @cabal run site -- build@,
 --   or a deploy host without the Python toolchain).
 --
---   See @ARCHIVE.md@ at the repo root for the full design and phase plan.
+--   See @docs/archive.md@ for the full design and phase plan.
 module Archive (archiveRules, archiveBuildStats) where
 
 import           Control.Exception      (SomeException, catch, evaluate)

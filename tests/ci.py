@@ -57,7 +57,7 @@ ENGINE = Path(__file__).resolve().parents[1]
 MODULES = [
     "test_add_popup_source", "test_annotations", "test_archive_fetch", "test_archive_probe",
     "test_asset_versions", "test_audit_viz", "test_build_inputs", "test_build_provenance", "test_build_time",
-    "test_check_site", "test_css_layers", "test_css_tokens", "test_deploy_guard",
+    "test_check_site", "test_css_layers", "test_css_tokens", "test_deploy_guard", "test_docs",
     "test_dynamic_assets", "test_embed_extract", "test_engine_license", "test_extract_exif",
     "test_font_sources", "test_fonts", "test_front_matter", "test_js_dates", "test_js_srcset",
     "test_lint", "test_mtg_previews", "test_nginx_cache",

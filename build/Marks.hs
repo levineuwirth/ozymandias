@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | Frontmatter marks: the monogram (a hand-authored SVG per piece) and
 -- the epistemic figure (a build-time SVG generated from frontmatter).
--- See MARKS.md for the full specification.
+-- See docs/marks.md for the full specification.
 --
 -- Two Hakyll context fields are exported:
 --
@@ -12,7 +12,7 @@
 --     dial, where the site's @epistemic-figure@ asks for one ('standingField')
 --   * @$epistemicSvg$@ — the generated epistemic figure, or 'noResult'
 --                        when the item has no @status:@ frontmatter
---                        (MARKS.md §3.1).
+--                        (docs/marks.md §3.1).
 --   * @$epistemic-record-figure$@ — the same figure for the record at the
 --     foot, described by the values written out beneath it.
 --
@@ -160,7 +160,7 @@ monogramHtml (Just path) = do
         Right svg -> return $ T.unpack $ wrapMonogram (processSvg svg)
 
 -- | Empty-roundel placeholder used while a piece's monogram is still
---   to be authored (Phase 2 of MARKS.md). The @--placeholder@ modifier
+--   to be authored (Phase 2 of docs/marks.md). The @--placeholder@ modifier
 --   class lets CSS render it at reduced opacity so it reads as a
 --   neutral frame rather than a finished glyph.
 monogramPlaceholder :: T.Text
@@ -487,7 +487,7 @@ renderPolygon d =
 
 -- | One vertex point per present axis. Confidence axis gets a 3×3 square
 --   instead of a 2-px circle when @confidence: proved@ is in effect — the
---   "proof cap" marker (MARKS.md §4.3).
+--   "proof cap" marker (docs/marks.md §4.3).
 renderVertexMarks :: EpistemicData -> T.Text
 renderVertexMarks d = T.concat $ catMaybes
     [ vertexMark d i | i <- [0..5] ]
@@ -532,7 +532,7 @@ renderTicks stability peerStatus =
         <> renderPeerStatusOverlay peerStatus
 
 -- | Per-peer-status decorations layered on top of the tick group.
---   Geometry per MARKS.md §4.1.
+--   Geometry per docs/marks.md §4.1.
 renderPeerStatusOverlay :: Maybe String -> T.Text
 renderPeerStatusOverlay Nothing                = ""
 renderPeerStatusOverlay (Just "under-review")  =
@@ -634,7 +634,7 @@ renderResultShape (Just shape) mScore =
 
 -- | @$epistemicSvg$@. Returns 'noResult' when @status:@ is absent
 --   (matches the existing visibility rule for the epistemic block —
---   MARKS.md §3.1) or the site has the epistemic switch off. Otherwise
+--   docs/marks.md §3.1) or the site has the epistemic switch off. Otherwise
 --   returns the inline SVG string ready for template interpolation.
 epistemicSvgField :: Context String
 epistemicSvgField = epistemicFigure "epistemicSvg" ""

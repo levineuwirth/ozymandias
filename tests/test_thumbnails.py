@@ -1,6 +1,6 @@
 """Tests for tools/generate-thumbnails.py — the responsive variant ladder.
 
-The contract under test (see the module docstring and PHOTOGRAPHY.md):
+The contract under test (see the module docstring and docs/photography.md):
 `<name>.<ext>` yields `<name>.w480.<ext>` / `.w960.` / `.w1440.` in the
 same directory, each only when the source is strictly wider; reruns
 rewrite nothing; variants are never themselves resized.

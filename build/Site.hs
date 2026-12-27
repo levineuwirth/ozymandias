@@ -915,7 +915,7 @@ rules = do
 
     -- ---------------------------------------------------------------------------
     -- Photography — single-photo entries, asset copy, and section landing.
-    -- See build/Photography.hs and PHOTOGRAPHY.md for the design. With the
+    -- See build/Photography.hs and docs/photography.md for the design. With the
     -- photography switch on: without it a flat file under content/photography
     -- is an ordinary page, and nothing there is a frame or a series.
     -- ---------------------------------------------------------------------------
@@ -924,7 +924,7 @@ rules = do
     -- ---------------------------------------------------------------------------
     -- Archive — link-archiving system: per-entry /archive/<slug>/ pages and
     -- the /archive/ index, driven by archive/manifest.yaml + PROVENANCE.json.
-    -- See build/Archive.hs and ARCHIVE.md for the design. Behind the
+    -- See build/Archive.hs and docs/archive.md for the design. Behind the
     -- archive switch, as is everything that reads the archive (ArchiveIndex).
     -- ---------------------------------------------------------------------------
     when (switchOn cfg "archive") archiveRules

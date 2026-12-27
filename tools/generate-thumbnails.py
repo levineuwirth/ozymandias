@@ -51,8 +51,9 @@ interrupted run cannot leave a truncated variant that is newer than
 its source and therefore skipped forever. (That is the exact trap
 tools/convert-images.sh documents for .webp.)
 
-Ordering in `make build`. This runs BEFORE tools/convert-images.sh, so
-the variants get .webp companions of their own, and before
+Ordering in `make build`. This runs BEFORE tools/convert-images.sh,
+which leaves alone the variants this tool has recorded as its own (their
+.webp companions are written here, above), and before
 tools/extract-dimensions.py, which skips variants (their dimensions
 are derivable from the source, and 1000+ sidecars of pure churn help
 nobody).

@@ -209,9 +209,10 @@ build-locked: engine-committed
 # unconditional `clean`.
 	@python3 $(call tool,build-provenance.py) begin
 	@$(call tool,build-freshness.sh) check
-# Responsive photo variants (P01). Must come BEFORE convert-images so
-# each .w480/.w960/.w1440 file gets a .webp companion of its own, and
-# before the dimension sidecars below (which skip variants outright).
+# Responsive photo variants (P01), each with the .webp companion the tool
+# writes beside it. Must come BEFORE convert-images, which leaves alone
+# the files this tool has recorded as its own, and before the dimension
+# sidecars below (which skip variants outright).
 	@$(call with_switch,photography,$(MAKE) -s thumbnails)
 	@$(call tool,convert-images.sh)
 	@$(MAKE) -s pdf-thumbs
@@ -686,7 +687,7 @@ audit-viz:
 # Report which content pieces are missing a monogram (mark.svg) and / or
 # the epistemic figure (status: frontmatter). Exits 0 unconditionally;
 # this is a coverage report, not a build gate. The optional pre-commit
-# hook tools/hooks/pre-commit-marks.sh (not installed by default; MARKS.md
+# hook tools/hooks/pre-commit-marks.sh (not installed by default; docs/marks.md
 # § 9.3) makes its own, narrower check of newly added essays.
 audit-marks:
 	@if $(call switch_on,marks) || $(call switch_on,epistemic); then \
@@ -696,7 +697,7 @@ audit-marks:
 # Evict archived works: delete archive/<slug>/ directories whose slug is
 # recorded in archive/removed.yaml. Opt-in — NEVER run by `make build`.
 # Orphan directories (not in manifest.yaml, not in removed.yaml) are
-# reported, never deleted. See ARCHIVE.md - Eviction & removal.
+# reported, never deleted. See docs/archive.md - Eviction & removal.
 archive-gc:
 	@$(call with_switch,archive,$(PY) $(call tool,archive.py) gc)
 
@@ -708,7 +709,7 @@ archive-wayback:
 
 # Print works cited in data/*.bib but not yet archived, as manifest-ready
 # lines the author copies by hand. Read-only — it never edits the manifest
-# (bibliography auto-seeding is rejected by design; see ARCHIVE.md).
+# (bibliography auto-seeding is rejected by design; see docs/archive.md).
 # Offline: scans local files only, no network.
 archive-suggest:
 	@$(call with_switch,archive,$(PY) $(call tool,archive.py) suggest)

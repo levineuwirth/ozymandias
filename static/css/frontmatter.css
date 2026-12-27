@@ -1,7 +1,7 @@
 @layer engine {
 /* ============================================================
    FRONTMATTER MARKS — monogram + epistemic figure
-   See MARKS.md for the full specification.
+   See docs/marks.md for the full specification.
 
    The header is a three-column grid sitting above the
    `content-divider` and its mark. Either or both mark columns
@@ -159,7 +159,7 @@
    Stack the marks above and below the title at the same
    breakpoint where the TOC sidebar collapses (900px), and
    shrink the SVGs at the mobile breakpoint (680px) per
-   MARKS.md §3.3 (170px desktop → 130px mobile).
+   docs/marks.md §3.3 (170px desktop → 130px mobile).
    ============================================================ */
 
 @media (max-width: 900px) {

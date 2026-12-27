@@ -37,7 +37,7 @@ Failure policy:
     warning, skip that entry, and exit zero so the build proceeds (the
     entry is retried on the next build).
 
-See ARCHIVE.md for the full design.
+See docs/archive.md for the full design.
 
 Gated on .venv by the Makefile (same convention as embed.py). Non-stdlib
 dependencies: PyYAML and beautifulsoup4, both already in pyproject.toml.
@@ -95,7 +95,7 @@ TEXTFILE = {"pdf": "document.txt", "html": "snapshot.txt"}
 # faithful monolith capture needs — inlined images/fonts as data URIs and
 # inline styles (as <style> elements and as style="" attributes) — and
 # blocks every network fetch and every script a broken or hostile snapshot
-# might attempt. Defense-in-depth behind the iframe sandbox; see ARCHIVE.md.
+# might attempt. Defense-in-depth behind the iframe sandbox; see docs/archive.md.
 ARCHIVE_CSP = (
     "default-src 'none'; img-src data:; "
     "style-src 'unsafe-inline'; style-src-elem 'unsafe-inline'; "

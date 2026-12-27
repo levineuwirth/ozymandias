@@ -30,7 +30,7 @@ The dual-form path resolver matches ``build/Marks.hs``:
   * ``content/essays/foo/index.md`` -> ``content/essays/foo/mark.svg``
 
 Photography is excluded: visual content doesn't carry monograms or
-epistemic figures by design (see PHOTOGRAPHY.md).
+epistemic figures by design (see docs/photography.md).
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ CONTENT_ROOT = sitelib.SITE_ROOT / "content"
 # sections appear in the summary only when they contain pieces.
 PRIMARY_SECTIONS = ("essays", "blog", "poetry", "fiction", "music")
 
-# Excluded entirely: visual content (PHOTOGRAPHY.md), in-progress
+# Excluded entirely: visual content (docs/photography.md), in-progress
 # drafts, and the per-portal tag-meta sidecar tree (which is metadata
 # infrastructure, not authored pieces).
 SKIPPED_DIRS = ("photography", "drafts", "tag-meta")
@@ -76,7 +76,7 @@ INT_FIELDS: dict[str, tuple[int, int]] = {
 }
 
 # ``confidence`` alone accepts a non-numeric escape hatch: a formal
-# proof opts out of a credence rather than claiming 100 (MARKS.md 4.3).
+# proof opts out of a credence rather than claiming 100 (docs/marks.md 4.3).
 # The words are the generator's (build/Utils.hs isProvedConfidence).
 def confidence_words() -> list[str]:
     return shared_rules.shared_rules()["proved-confidence"]
@@ -86,7 +86,7 @@ def field_problems(fm: dict) -> list[str]:
     """Report epistemic fields whose values the generator would drop.
 
     One human-readable string per bad field. An absent field is not a
-    problem here -- MARKS.md 3.3 makes partial figures legal -- only a
+    problem here -- docs/marks.md 3.3 makes partial figures legal -- only a
     field that is *present and unusable*."""
     problems: list[str] = []
 

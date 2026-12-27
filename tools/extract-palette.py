@@ -41,7 +41,7 @@ TOOL = "extract-palette"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 
 # Number of swatches in the rendered strip. Five matches the design in
-# PHOTOGRAPHY.md and the existing `photo-palette` CSS, which sets
+# docs/photography.md and the existing `photo-palette` CSS, which sets
 # `display: flex; height: 0.75rem;` and divides the bar evenly. Bumping
 # this requires a CSS revisit — the bar reads as a unified strip up to
 # about 7 swatches; beyond that the bands become too narrow to perceive.
