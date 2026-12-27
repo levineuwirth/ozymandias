@@ -2193,8 +2193,8 @@ sidecarLookupString key obj = yamlAsString =<< KM.lookup (AK.fromString key) obj
 -- 2400px delivery JPEG, whatever size the slot actually was — a 210px
 -- contact-sheet frame cost the same ~800 KB as the detail page's hero.
 -- @tools\/generate-thumbnails.py@ writes a ladder of siblings beside each
--- source (@\<name\>.w480.jpg@, @.w960@, @.w1440@, emitted only when the
--- source is strictly wider), and these fields offer that ladder to the
+-- source (@\<name\>.w480.jpg@, @.w960@, @.w1440@, @.w1600@, emitted only
+-- when the source is strictly wider), and these fields offer that ladder to the
 -- browser through @srcset@.
 --
 -- Every candidate is checked on disk before it is offered. Two reasons
@@ -2210,7 +2210,7 @@ sidecarLookupString key obj = yamlAsString =<< KM.lookup (AK.fromString key) obj
 --   by @tests\/test_photo_naming.py@); adding a rung is a change on both
 --   sides.
 photoVariantWidths :: [Int]
-photoVariantWidths = [480, 960, 1440]
+photoVariantWidths = [480, 960, 1440, 1600]
 
 -- | Split a filename at its final extension, not crossing a path
 --   separator: @\"a\/foo.jpg\"@ → @(\"a\/foo\", \".jpg\")@, and
@@ -2455,7 +2455,7 @@ rightsContext =
 --                         when @captured:@ is absent. Distinct from
 --                         the publication @date:@ shown in card lists.
 --     @$photo-srcset$@  — the responsive ladder for @$photo-url$@:
---                         every existing @\<name\>.w480\/.w960\/.w1440@
+--                         every existing @\<name\>.w480\/.w960\/.w1440\/.w1600@
 --                         sibling in ascending width, then the source
 --                         itself at its true pixel width. @noResult@
 --                         when no variant exists or the source width is

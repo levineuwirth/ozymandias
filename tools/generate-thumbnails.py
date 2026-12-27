@@ -18,13 +18,14 @@ NAMING CONTRACT (the Hakyll context and the templates depend on it):
       -> <name>.w480.<ext>
          <name>.w960.<ext>
          <name>.w1440.<ext>
+         <name>.w1600.<ext>
 
   * Same directory, same extension, same colour profile.
   * A variant is emitted only when the source is STRICTLY wider than
     that width. A 1200px source yields w480 and w960, never w1440 —
     upscaling buys nothing and lies to the browser about what it got.
   * A variant is never itself a source. Files matching
-    `\\.w(480|960|1440)\\.(jpe?g|png)$` are skipped on the walk, so
+    `\\.w(480|960|1440|1600)\\.(jpe?g|png)$` are skipped on the walk, so
     reruns cannot produce `photo.w960.w480.jpg`.
   * JPEG: quality 82, progressive, optimize. PNG: optimize, alpha
     preserved.
@@ -561,7 +562,7 @@ PILLOW_HINT = """
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate responsive .w480/.w960/.w1440 photo variants.",
+        description="Generate responsive .w480/.w960/.w1440/.w1600 photo variants.",
     )
     parser.add_argument(
         "root",

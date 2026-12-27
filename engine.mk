@@ -437,7 +437,7 @@ convert-images:
 # templates offer through `srcset` and lets the browser choose (P01):
 #
 #   content/photography/<series>/<name>.jpg
-#     -> <name>.w480.jpg  <name>.w960.jpg  <name>.w1440.jpg
+#     -> <name>.w480.jpg  <name>.w960.jpg  <name>.w1440.jpg  <name>.w1600.jpg
 #
 # Each width only when the source is strictly wider; same directory, same
 # extension, same colour profile; JPEG q82 progressive; no EXIF. Reruns

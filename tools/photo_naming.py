@@ -1,6 +1,11 @@
 """The responsive variants tools/generate-thumbnails.py writes beside each
 photograph: `photo.jpg` -> `photo.w480.jpg`, `photo.w960.jpg`,
-`photo.w1440.jpg`, each only when the source is wider.
+`photo.w1440.jpg`, `photo.w1600.jpg`, each only when the source is wider.
+
+The 1600 rung is the detail page's on a 2x screen: its slot is up to 800
+CSS pixels, which 1440 falls just short of, and the browser then took the
+2400-pixel source (524 KB as WebP, on average, against 221 KB; measured
+2026-12-27, audit MO2).
 
 The Python tools read the ladder here; build/Contexts.hs keeps its own
 (photoVariantWidths) for the srcset it emits, and tests/test_photo_naming.py
@@ -13,11 +18,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-WIDTHS: tuple[int, ...] = (480, 960, 1440)
+WIDTHS: tuple[int, ...] = (480, 960, 1440, 1600)
 
 # The variant marker, as an anchored suffix. Written out rather than built
 # from WIDTHS so that a grep for `960` finds it; the test checks they agree.
-VARIANT_RE = re.compile(r"\.w(480|960|1440)\.(jpe?g|png)$", re.IGNORECASE)
+VARIANT_RE = re.compile(r"\.w(480|960|1440|1600)\.(jpe?g|png)$", re.IGNORECASE)
 
 
 def is_variant(path: Path) -> bool:

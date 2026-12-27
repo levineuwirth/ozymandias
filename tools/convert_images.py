@@ -40,7 +40,7 @@ writes a <source type="image/webp"> for a companion that is there, so the
 site is correct, and heavier. `tools/check-site.py --require-webp` is what
 makes a missing companion fatal in a deploy.
 
-Photography's .w480/.w960/.w1440 variants and their WebPs are
+Photography's .w480/.w960/.w1440/.w1600 variants and their WebPs are
 tools/generate-thumbnails.py's, which runs first in `make build`: a file
 that tool recorded is not an image for this one to convert.
 

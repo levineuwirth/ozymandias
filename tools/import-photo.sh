@@ -245,7 +245,7 @@ echo "import-photo: extracting palette sidecar..."
 # ---------------------------------------------------------------------------
 # Step 4b: responsive delivery variants (P01)
 #
-# The .w480 / .w960 / .w1440 siblings the card grids, contact sheet and map
+# The .w480 / .w960 / .w1440 / .w1600 siblings the card grids, contact sheet and map
 # tooltips actually load. `make build` regenerates whatever is missing, so
 # this is only a convenience — it means the frame you just imported renders
 # at the right weight in `make dev` without a full build first.

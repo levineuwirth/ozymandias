@@ -264,7 +264,16 @@ content/photography/<series>/<name>.<ext>
   ->  <name>.w480.<ext>
       <name>.w960.<ext>
       <name>.w1440.<ext>
+      <name>.w1600.<ext>
 ```
+
+*As built since (2026-12-27):* the 1600 rung. The detail page's slot is up
+to 800 CSS pixels, so a 2x screen wants 1600; 1440 falls just short, and
+the browser took the 2400-pixel source instead (measured in Chromium and
+Firefox: the detail page on a 2x laptop or tablet was the one surface
+that did). Over a sample of every ninth photograph the source's WebP
+averaged 524 KB and a 1600-pixel one 221 KB. The cards and the other
+screens choose as before.
 
 * Same directory, same extension, same colour profile (sRGB; an embedded
   ICC profile is copied across, EXIF is not).
@@ -273,9 +282,9 @@ content/photography/<series>/<name>.<ext>
   buys nothing and would lie to the browser about what it got. The Haskell
   side must therefore test each candidate for existence on disk, exactly as
   `photoWebpUrlField` already does for the `.webp` companion, rather than
-  assuming all three are present.
+  assuming all of them are present.
 * A variant is never itself a source. Anything matching
-  `\.w(480|960|1440)\.(jpe?g|png)$` is skipped by the generator's walk and
+  `\.w(480|960|1440|1600)\.(jpe?g|png)$` is skipped by the generator's walk and
   by `extract-dimensions.py` / `extract-exif.py` / `extract-palette.py`,
   so reruns cannot produce `photo.w960.w480.jpg` and the extractors do not
   write ~3400 sidecars nobody reads. (Dimensions for a variant are
@@ -292,7 +301,8 @@ content/photography/<series>/<name>.<ext>
 **Cost on the current corpus**: 374 sources (2400×1800, 2400×1600 and
 1800×2400; 278.6 MB, 763 KB average) yield 1122 variants and 160.2 MB —
 w480 at 35 KB average, w960 at 129 KB, w1440 at 274 KB. A card that used
-to pull 763 KB pulls 35 KB.
+to pull 763 KB pulls 35 KB. (The 1600 rung adds 374 more, about 315 KB
+each, and as many WebP companions at about 221 KB.)
 
 **Slot widths the ladder was sized against** (measured, not guessed;
 `--body-max-width: 800px` and `--text-size: 20px`, so `1rem = 20px`):

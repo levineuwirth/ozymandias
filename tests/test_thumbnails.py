@@ -1,8 +1,9 @@
 """Tests for tools/generate-thumbnails.py — the responsive variant ladder.
 
 The contract under test (see the module docstring and docs/photography.md):
-`<name>.<ext>` yields `<name>.w480.<ext>` / `.w960.` / `.w1440.` in the
-same directory, each only when the source is strictly wider; reruns
+`<name>.<ext>` yields `<name>.w480.<ext>` / `.w960.` / `.w1440.` /
+`.w1600.` in the same directory, each only when the source is strictly
+wider; reruns
 rewrite nothing; variants are never themselves resized.
 
 Skips wholesale when Pillow is absent, like tests/test_viz.py does for
@@ -94,7 +95,7 @@ class ThumbnailContractTests(unittest.TestCase):
 
     # -- the ladder -------------------------------------------------------
 
-    def test_wide_source_gets_all_three_widths(self) -> None:
+    def test_wide_source_gets_every_width(self) -> None:
         self.write_jpeg("series/wide.jpg", (2400, 1600))
 
         code, _ = run(str(self.root))
@@ -102,9 +103,9 @@ class ThumbnailContractTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             [p.name for p in self.variants()],
-            ["wide.w1440.jpg", "wide.w480.jpg", "wide.w960.jpg"],
+            ["wide.w1440.jpg", "wide.w1600.jpg", "wide.w480.jpg", "wide.w960.jpg"],
         )
-        for width, height in ((480, 320), (960, 640), (1440, 960)):
+        for width, height in ((480, 320), (960, 640), (1440, 960), (1600, 1067)):
             with Image.open(self.root / "series" / f"wide.w{width}.jpg") as img:
                 self.assertEqual(
                     img.size,
@@ -115,7 +116,7 @@ class ThumbnailContractTests(unittest.TestCase):
     def test_each_variant_gets_a_webp_sibling_from_the_source(self) -> None:
         self.write_jpeg("series/wide.jpg", (2400, 1600))
         run(str(self.root))
-        for width, height in ((480, 320), (960, 640), (1440, 960)):
+        for width, height in ((480, 320), (960, 640), (1440, 960), (1600, 1067)):
             jpg = self.root / "series" / f"wide.w{width}.jpg"
             webp = self.root / "series" / f"wide.w{width}.webp"
             with Image.open(webp) as img:
@@ -179,7 +180,7 @@ class ThumbnailContractTests(unittest.TestCase):
         self.assertFalse(generate_thumbnails.is_variant(Path("wide.jpg")))
         self.assertFalse(
             generate_thumbnails.is_variant(Path("wide.w1200.jpg")),
-            "only the three contract widths mark a file as a variant",
+            "only the contract widths mark a file as a variant",
         )
 
     def test_variant_carries_no_exif(self) -> None:
@@ -211,7 +212,7 @@ class ThumbnailContractTests(unittest.TestCase):
         self.assertEqual(code, 0)
         after = {p: p.stat().st_mtime_ns for p in self.variants()}
         self.assertEqual(before, after, "an unchanged source rewrote its variants")
-        self.assertIn("3 current", out)
+        self.assertIn("4 current", out)
 
     def test_force_rewrites_current_variants(self) -> None:
         self.write_jpeg("series/wide.jpg", (2400, 1600))
@@ -237,7 +238,7 @@ class ThumbnailContractTests(unittest.TestCase):
 
         _, out = run(str(self.root))
 
-        self.assertIn("3 written", out)
+        self.assertIn("4 written", out)
 
     def test_a_source_whose_time_alone_changed_keeps_its_variants(self) -> None:
         # A checkout gives a file a new time and the same bytes: the
@@ -250,7 +251,7 @@ class ThumbnailContractTests(unittest.TestCase):
 
         _, out = run(str(self.root))
 
-        self.assertIn("0 written, 3 current", out)
+        self.assertIn("0 written, 4 current", out)
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in self.variants()})
         record = json.loads((self.root / "data/derived-images.json").read_text(encoding="utf-8"))["outputs"]
         self.assertEqual({tuple(entry["source-stamp"]) for entry in record.values()},
@@ -286,7 +287,7 @@ class ThumbnailContractTests(unittest.TestCase):
     def test_prune_removes_widths_a_shrunken_source_no_longer_permits(self) -> None:
         self.write_jpeg("series/wide.jpg", (2400, 1600))
         run(str(self.root))
-        # Re-import at a smaller size: w960 and w1440 are no longer legal.
+        # Re-import at a smaller size: w960 and wider are no longer legal.
         self.write_jpeg("series/wide.jpg", (700, 467))
 
         run(str(self.root), "--prune")
@@ -300,7 +301,7 @@ class ThumbnailContractTests(unittest.TestCase):
 
         run(str(self.root), "--prune", "--dry-run")
 
-        self.assertEqual(len(self.variants()), 3)
+        self.assertEqual(len(self.variants()), 4)
 
     # -- PNG --------------------------------------------------------------
 
@@ -341,7 +342,7 @@ class ThumbnailContractTests(unittest.TestCase):
 
         self.assertEqual(
             [p.name for p in self.variants()],
-            ["one.w1440.jpg", "one.w480.jpg", "one.w960.jpg"],
+            ["one.w1440.jpg", "one.w1600.jpg", "one.w480.jpg", "one.w960.jpg"],
         )
 
     def test_a_named_variant_is_not_treated_as_a_source(self) -> None:
