@@ -92,8 +92,11 @@ roles:
   photo-series-slideshow: photo-series
   list: new
   list-other: notes
-  essay-peer-reviewed: null       # the fixture's essays name no peer status
-  essay-gallery: null             # nor display maths for the gallery
+  # The capabilities essay, by its path: it names a peer status and has six
+  # display equations. The minimal profile is built without it, and `pages`
+  # (one list for both profiles) cannot name a page one of them lacks.
+  essay-peer-reviewed: /essays/capabilities/
+  essay-gallery: /essays/capabilities/
   score: /music/a-piece/
   score-other: null               # it has one work
   score-silent: null

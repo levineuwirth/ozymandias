@@ -24,6 +24,19 @@ Euler's identity inline, $e^{i\pi} + 1 = 0$, and a sum as a display:
 
 $$\sum_{k=0}^{n} \binom{n}{k} = 2^n$$
 
+Five more, so that the gallery has equations to step through: a series, an
+integral, a limit, a product and a matrix.
+
+$$\sum_{k=1}^{\infty} \frac{1}{k^2} = \frac{\pi^2}{6}$$
+
+$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$
+
+$$\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e$$
+
+$$\prod_{k=1}^{n} k = n!$$
+
+$$\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{-1} = \frac{1}{ad - bc} \begin{pmatrix} d & -b \\ -c & a \end{pmatrix}$$
+
 ## Code
 
 A block in a named language:

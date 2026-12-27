@@ -1293,6 +1293,21 @@ class FixtureBuilds(unittest.TestCase):
 
                 self.assertEqual(routes.misnamed(built, switches), [])
 
+    def test_a_role_s_page_has_what_the_role_is_for(self):
+        # The list said the fixture had no essay with a peer status and none
+        # with display maths, while its capabilities essay had both, so three
+        # browser modules had nothing to run on here (audit 2026-12-24, T-6).
+        # What each asks of its page, as the build writes it
+        # (test_browser_popup_kinds and test_browser_font_tokens; test_browser_gallery).
+        site = self.sites["full"]
+        routes = load_tool("browser/routes.py", "fixture_routes").Routes(site)
+        needs = {"essay-peer-reviewed": lambda html: 'data-ep-term="peer-status"' in html,
+                 "essay-gallery": lambda html: html.count('class="math display"') > 5}
+        for role, has in needs.items():
+            with self.subTest(role=role):
+                path = routes.role(role)
+                self.assertTrue(has(switch_checks.text(site, path.lstrip("/") + "index.html")), path)
+
     def test_a_page_of_each_kind_is_of_no_other(self):
         # So a kind's name can't stand on another's page: each page is one
         # kind, its own, in the build with the most kinds.
