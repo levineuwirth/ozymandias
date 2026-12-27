@@ -155,9 +155,11 @@ def site_server(workdir: Path, csp: str | None = None,
     """tools/browser/serve.py over `root` (by default _site) on a free port,
     with `csp` enforcing (no policy at all when None), `fixtures`, if given,
     served under /__fixture/, the .br/.gz sidecars served when `compress`, and
-    the headers that drive a browser's cache when `cache`, as nginx does; yields
-    its base URL. CSP reports, and with `cache` each request, go to
-    workdir/csp-reports.jsonl."""
+    the headers that drive a browser's cache when `cache`: the Cache-Control
+    the site's nginx configuration gives each path (nginx/, read by
+    tools/browser/nginx_cache.py), or the engine's defaults for a site that
+    keeps none; yields its base URL. CSP reports, and with `cache` each
+    request, go to workdir/csp-reports.jsonl."""
     args = [sys.executable, str(HARNESS / "serve.py"), "--root", str(root or SITE), "--port", "0",
             "--csp", csp or "", "--mode", "enforce" if csp else "none",
             "--log", str(workdir / "csp-reports.jsonl")]
@@ -167,6 +169,8 @@ def site_server(workdir: Path, csp: str | None = None,
         args += ["--compress"]
     if cache:
         args += ["--cache"]
+        if (SITE_ROOT / "nginx").is_dir():
+            args += ["--cache-rules", str(SITE_ROOT / "nginx")]
     with open(workdir / "serve.stderr", "w") as stderr, \
          subprocess.Popen(args, stdout=subprocess.PIPE, stderr=stderr, text=True) as server:
         try:

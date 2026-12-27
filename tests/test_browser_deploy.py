@@ -3,7 +3,8 @@
 A reader may hold a page from before a deploy: in a cache, or in a tab left
 open, whose scripts go on loading more of their own version on demand. So the
 first-party JS and CSS are published under a version in the path
-(EngineFiles.staticRules), cached as nginx says (nginx/static-assets.conf), and a
+(EngineFiles.staticRules), cached as the site's nginx says (its nginx/, which
+the test server reads), and a
 deploy leaves earlier versions on the server (tools/asset-versions.py).
 
 Two builds of the fixture site, as far apart as a namespace rename makes them:
@@ -37,7 +38,7 @@ from pathlib import Path
 
 from tests import fixture_variants
 from tests._browser import BrowserCase, BROWSERS, enforcing_csp, requires_browser, site_server
-from tests._helpers import ENGINE, SITE_ROOT, engine_path, requires_cabal, script_env, site_binary
+from tests._helpers import ENGINE, engine_path, requires_cabal, script_env, site_binary
 
 TOOL = engine_path("tools/asset-versions.py")
 ESSAY = "/essays/long/"
@@ -93,14 +94,6 @@ def unversioned(site: Path, into: Path) -> Path:
         html = page.read_text(encoding="utf-8")
         page.write_text(html.replace(f"/{root.rstrip('/')}", "").replace(root, ""), encoding="utf-8")
     return into
-
-
-def nginx_cache_control(block: str) -> str:
-    conf = (SITE_ROOT / "nginx/static-assets.conf").read_text(encoding="utf-8")
-    found = re.search(re.escape(block) + r'\s*\{.*?add_header Cache-Control "([^"]+)"', conf, re.S)
-    if not found:
-        raise AssertionError(f"static-assets.conf has no Cache-Control under {block}")
-    return found.group(1)
 
 
 @requires_cabal
@@ -184,10 +177,16 @@ class AcrossADeploy(BrowserCase):
         self.opened = self.lines()
         return page, trouble
 
-    def test_the_server_caches_as_nginx_says(self) -> None:
+    def test_the_server_caches_as_the_rest_takes_it_to(self) -> None:
+        # The header is the site's nginx's, location by location
+        # (tools/browser/nginx_cache.py; tests/test_nginx_cache.py). What the
+        # tests below rest on: a version's script is kept without asking,
+        # and a page is asked for again.
         version = self.version(self.before)
         with urllib.request.urlopen(f"{self.base}/assets/{version}/js/utils.js") as answer:
-            self.assertEqual(answer.headers["Cache-Control"], nginx_cache_control("location ^~ /assets/"))
+            self.assertIn("immutable", answer.headers["Cache-Control"])
+        with urllib.request.urlopen(self.base + HOME) as answer:
+            self.assertEqual(answer.headers["Cache-Control"], "no-cache")
 
     def test_a_cached_script_is_not_asked_for_again(self) -> None:
         # What "warm" means below, or the rest shows nothing.

@@ -14,13 +14,19 @@
   or a test's own). Such a page names the engine's files as /js/... and
   /css/..., which no published page does; it is served with the build's version
   in those paths, and the tag on-demand loads read it from.
-- --cache: the Cache-Control nginx sends (the vhost and
-  static-assets.conf), for a test of what a warm cache does, which also logs
-  each request here, since the browser's own view of one doesn't say whether it
-  reached the server
+- --cache: the Cache-Control nginx sends, for a test of what a warm cache
+  does, which also logs each request here, since the browser's own view of one
+  doesn't say whether it reached the server. With --cache-rules DIR the
+  header is read from the site's nginx configuration there, location by
+  location (nginx_cache.py); without, or with no server block there, from
+  the engine's defaults in that module.
 """
-import argparse, json, os, re, threading, time, urllib.parse
+import argparse, json, os, re, sys, threading, time, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nginx_cache
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--root', required=True)
@@ -31,6 +37,7 @@ ap.add_argument('--compress', action='store_true')
 ap.add_argument('--log', required=True)
 ap.add_argument('--fixtures', help='directory served under /__fixture/')
 ap.add_argument('--cache', action='store_true', help="send nginx's Cache-Control, and log each request")
+ap.add_argument('--cache-rules', metavar='DIR', help="the site's nginx configuration, which --cache answers from")
 args = ap.parse_args()
 ROOT = os.path.realpath(args.root)
 os.makedirs(os.path.dirname(os.path.abspath(args.log)), exist_ok=True)
@@ -80,16 +87,20 @@ def fixture(name):
     fs = os.path.realpath(os.path.join(top, name))
     return fs if fs.startswith(top + os.sep) and os.path.isfile(fs) else None
 
-def cache_control(path):
-    """What nginx says of a path's freshness: a version's files never change,
-    other assets last an hour, and a page is always asked for again."""
-    if path.startswith('/assets/'):
-        return 'public, max-age=31536000, immutable'
-    if path.startswith('/fonts/'):
-        return 'public, max-age=604800, must-revalidate'
-    if re.search(r'\.(?:css|js|mjs|woff2?|svg|webp|png|jpg|jpeg|ico)$', path, re.I):
-        return 'public, max-age=3600, must-revalidate'
-    return 'no-cache'
+try:
+    CACHE = nginx_cache.site_rules(Path(args.cache_rules) if args.cache_rules else None) if args.cache else None
+except ValueError as e:
+    raise SystemExit(f'serve.py: {e}')
+if CACHE:
+    log('cache-rules', source=CACHE.source)
+
+def cache_headers(path, status=200):
+    """With --cache, what nginx says of a path's freshness on an answer
+    with this status; a 404 is answered from /404.html's location."""
+    if not CACHE:
+        return []
+    value = CACHE.cache_control('/404.html' if status == 404 else path, status)
+    return [('Cache-Control', value)] if value else []
 
 def versioned_fixture(page):
     """A fixture page, with the version of the build being served, and its
@@ -176,7 +187,8 @@ class H(BaseHTTPRequestHandler):
             elif fs.endswith('.html'):
                 with open(fs, encoding='utf-8') as f:
                     body = versioned_fixture(f.read()).encode('utf-8')
-                self.send_body(200, self.sec_headers(path) + [('Content-Type', MIME['.html'])], body, head)
+                self.send_body(200, self.sec_headers(path) + cache_headers(path) + [('Content-Type', MIME['.html'])],
+                               body, head)
             else:
                 self.serve_file(fs, path, head)
             return
@@ -195,15 +207,14 @@ class H(BaseHTTPRequestHandler):
                 body = f.read()
         except FileNotFoundError:
             body = b'<!doctype html><title>Not found</title><p>Not found.'
-        hs = self.sec_headers('/404.html') + [('Content-Type', 'text/html')]
+        hs = self.sec_headers('/404.html') + cache_headers('/404.html', 404) + [('Content-Type', 'text/html')]
         self.send_body(404, hs, body, head)
 
     def serve_file(self, fs, path, head):
         ext = os.path.splitext(fs)[1].lower()
         ctype = MIME.get(ext, 'application/octet-stream')
         hs = self.sec_headers(path) + [('Content-Type', ctype)]
-        if args.cache:
-            hs.append(('Cache-Control', cache_control(path)))
+        hs += cache_headers(path)
         enc = None
         ae = self.headers.get('Accept-Encoding', '')
         rng = self.headers.get('Range')
