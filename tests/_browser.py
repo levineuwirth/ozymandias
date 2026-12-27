@@ -36,6 +36,7 @@ from tests._helpers import SITE_ROOT, engine_path, load_tool
 from tests.target import BASELINES, CSP_CONF, built, config, optional_route, routes
 
 HARNESS = engine_path("tools/browser/serve.py").parent
+served = load_tool("browser/served.py", "browser_served")
 SITE = SITE_ROOT / "_site"
 BROWSERS = ("chromium", "firefox")
 
@@ -137,15 +138,12 @@ def require_playwright() -> None:
 
 
 def enforcing_csp() -> str:
-    """The policy nginx/security-headers.conf enforces (before its
-    promotion on 2026-10-09, a commented candidate; either is read)."""
-    text = CSP_CONF.read_text(encoding="utf-8")
-    found = re.findall(r'^(?:#\s+)?add_header Content-Security-Policy "([^"]+)" always;$',
-                       text, re.M)
-    if len(found) != 1:
-        raise AssertionError(f"expected one enforcing Content-Security-Policy line in "
-                             f"nginx/security-headers.conf, found {len(found)}")
-    return found[0]
+    """The policy the site's nginx/security-headers.conf enforces, the one
+    there (tools/browser/served.py)."""
+    try:
+        return served.enforcing_policy(CSP_CONF)
+    except ValueError as e:
+        raise AssertionError(str(e)) from e
 
 
 @contextmanager
@@ -158,60 +156,33 @@ def site_server(workdir: Path, csp: str | None = None,
     the headers that drive a browser's cache when `cache`: the Cache-Control
     the site's nginx configuration gives each path (nginx/, read by
     tools/browser/nginx_cache.py), or the engine's defaults for a site that
-    keeps none; yields its base URL. CSP reports, and with `cache` each
-    request, go to workdir/csp-reports.jsonl."""
-    args = [sys.executable, str(HARNESS / "serve.py"), "--root", str(root or SITE), "--port", "0",
-            "--csp", csp or "", "--mode", "enforce" if csp else "none",
-            "--log", str(workdir / "csp-reports.jsonl")]
+    keeps none; yields its base URL, once the server answers
+    (tools/browser/served.py). CSP reports, and with `cache` each request, go
+    to workdir/csp-reports.jsonl."""
+    options = []
     if fixtures:
-        args += ["--fixtures", str(fixtures)]
+        options += ["--fixtures", str(fixtures)]
     if compress:
-        args += ["--compress"]
+        options += ["--compress"]
     if cache:
-        args += ["--cache"]
+        options += ["--cache"]
         if (SITE_ROOT / "nginx").is_dir():
-            args += ["--cache-rules", str(SITE_ROOT / "nginx")]
-    with open(workdir / "serve.stderr", "w") as stderr, \
-         subprocess.Popen(args, stdout=subprocess.PIPE, stderr=stderr, text=True) as server:
-        try:
-            line = server.stdout.readline()
-            port = re.search(r" on 127\.0\.0\.1:(\d+) ", line)
-            if not port:
-                raise AssertionError(f"serve.py did not start: {line!r}\n"
-                                     f"{(workdir / 'serve.stderr').read_text()[-2000:]}")
-            base = f"http://127.0.0.1:{port.group(1)}"
-            # A server that is down leaves every page with nothing to report,
-            # which reads as clean (tools/browser/README.md).
-            try:
-                with urllib.request.urlopen(base + "/", timeout=10) as home:
-                    status = home.status
-            except urllib.error.URLError as e:
-                raise AssertionError(f"serve.py on {base} does not answer: {e}") from e
-            if status != 200:
-                raise AssertionError(f"serve.py answered / with {status}")
+            options += ["--cache-rules", str(SITE_ROOT / "nginx")]
+    try:
+        with served.server(root or SITE, workdir, csp or "", "csp-reports.jsonl", options) as base:
             yield base
-        finally:
-            server.terminate()
-            server.wait(timeout=10)
-
-
-def in_season(season: dict, day: datetime.date) -> bool:
-    """Whether `day` is in `season`'s window (site.yaml's seasons), as
-    theme.js reads it: month-day, inclusive, through the new year when it
-    starts later than it ends."""
-    start, end, md = int(season["from"].replace("-", "")), int(season["to"].replace("-", "")), \
-        day.month * 100 + day.day
-    return start <= md <= end if start <= end else md >= start or md <= end
+    except RuntimeError as e:
+        raise AssertionError(str(e)) from e
 
 
 @functools.cache
 def off_season() -> datetime.datetime:
-    """Noon on a day in no season's window. theme.js puts a season on by
-    the reader's calendar, so a test that expects the plain themes fixes
-    its clock here (context.clock.set_fixed_time) and passes on any date."""
-    day = datetime.date(datetime.date.today().year, 1, 1)
-    while any(in_season(s, day) for s in config()["seasons"]):
-        day += datetime.timedelta(days=1)
+    """Noon on a day in no season's window (tools/browser/served.py).
+    theme.js puts a season on by the reader's calendar, so a test that
+    expects the plain themes fixes its clock here
+    (context.clock.set_fixed_time) and passes on any date. This year's,
+    and the machine's zone: a page's clock stays near the real one."""
+    day = served.off_season_day(config()["seasons"], datetime.date.today().year)
     return datetime.datetime(day.year, day.month, day.day, 12)
 
 

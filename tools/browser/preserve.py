@@ -51,12 +51,14 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
+import served as harness  # noqa: E402
 from routes import Routes  # noqa: E402
 
 # A reader who chose no theme, under each system preference: recorded as
@@ -236,17 +238,15 @@ def site_themes(served: Path) -> list[str]:
 
 def off_season(root: Path) -> int:
     """Noon UTC on the first day of 2026 that none of site.yaml's seasons
-    dresses, in milliseconds."""
+    dresses, in milliseconds. The year and the zone are fixed, where the
+    browser tests take today's (tests/_browser.py): two records are of one
+    moment whenever and wherever each was taken."""
     import yaml
     config = yaml.safe_load((root / "site.yaml").read_text(encoding="utf-8")) or {}
-    windows = [(int(s["from"].replace("-", "")), int(s["to"].replace("-", "")))
-               for s in config.get("seasons") or []]
-    day = datetime.date(2026, 1, 1)
-    while True:
-        md = day.month * 100 + day.day
-        if not any((a <= md <= b) if a <= b else (md >= a or md <= b) for a, b in windows):
-            break
-        day += datetime.timedelta(days=1)
+    try:
+        day = harness.off_season_day(config.get("seasons") or [], 2026)
+    except ValueError as e:
+        raise SystemExit(f"preserve: {e}") from e
     moment = datetime.datetime(day.year, day.month, day.day, 12, tzinfo=datetime.timezone.utc)
     return int(moment.timestamp() * 1000)
 
@@ -265,28 +265,29 @@ def in_season(root: Path, season: str) -> int:
 
 
 def enforcing_policy(root: Path) -> str:
-    """The policy the site's nginx enforces, if it keeps one there."""
+    """The policy the site's nginx enforces; none for a site that keeps no
+    nginx/security-headers.conf. A file there that does not name exactly
+    one stops the record: taken under no policy, it would say nothing of
+    the pages a reader is served."""
     conf = root / "nginx/security-headers.conf"
     if not conf.is_file():
         return ""
-    found = re.findall(r'^(?:#\s+)?add_header Content-Security-Policy "([^"]+)" always;$',
-                       conf.read_text(encoding="utf-8"), re.M)
-    return found[0] if len(found) == 1 else ""
+    try:
+        return harness.enforcing_policy(conf)
+    except ValueError as e:
+        raise SystemExit(f"preserve: {e}") from e
 
 
-def serve(root: Path, served: Path, workdir: Path) -> tuple[subprocess.Popen, str]:
+@contextmanager
+def serve(root: Path, served: Path, workdir: Path) -> Iterator[tuple[str, str]]:
+    """serve.py over `served` under the site's policy: its base URL, and
+    the policy ("" for none)."""
     policy = enforcing_policy(root)
-    server = subprocess.Popen(
-        [sys.executable, str(HERE / "serve.py"), "--root", str(served), "--port", "0",
-         "--csp", policy, "--mode", "enforce" if policy else "none",
-         "--log", str(workdir / "serve.jsonl")],
-        stdout=subprocess.PIPE, stderr=open(workdir / "serve.stderr", "w"), text=True)
-    line = server.stdout.readline()
-    port = re.search(r" on 127\.0\.0\.1:(\d+) ", line)
-    if not port:
-        server.terminate()
-        raise SystemExit(f"preserve: serve.py did not start: {line!r}")
-    return server, f"http://127.0.0.1:{port.group(1)}"
+    try:
+        with harness.server(served, workdir, policy) as base:
+            yield base, policy
+    except RuntimeError as e:
+        raise SystemExit(f"preserve: {e}") from e
 
 
 async def settled(page, url: str) -> None:
@@ -405,9 +406,8 @@ async def snapshot(out: Path, served: Path, pages: dict[str, str], jobs: int, br
         out.mkdir(parents=True, exist_ok=False)
     except FileExistsError:
         raise SystemExit(f"preserve: snapshot output already exists; choose a new directory: {out}")
-    server, base = serve(root, served, out)
     errors: dict[str, list[str]] = {}
-    try:
+    with serve(root, served, out) as (base, policy):
         async with async_playwright() as p:
             browser = await getattr(p, browser_name).launch()
             gate = asyncio.Semaphore(jobs)
@@ -420,9 +420,6 @@ async def snapshot(out: Path, served: Path, pages: dict[str, str], jobs: int, br
             await asyncio.gather(*(one(n, path) for n, path in pages.items()))
             version = browser.version
             await browser.close()
-    finally:
-        server.terminate()
-        server.wait(timeout=10)
     (out / "meta.json").write_text(json.dumps({
         "format": FORMAT, "complete": True,
         "site": str(root), "served": str(served), "browser": f"{browser_name} {version}",
@@ -432,7 +429,8 @@ async def snapshot(out: Path, served: Path, pages: dict[str, str], jobs: int, br
         "style_width": STYLE_WIDTH, "height": HEIGHT, "shot_height": SHOT_HEIGHT,
         "properties": PROPERTIES, "shots": shots,
         "pages": pages, "errors": errors}, indent=1) + "\n")
-    print(f"preserve: {len(pages)} pages, {browser_name} {version}, into {out}")
+    under = "the site's enforcing policy" if policy else "no policy (the site keeps none in nginx/)"
+    print(f"preserve: {len(pages)} pages, {browser_name} {version}, under {under}, into {out}")
 
 
 def resolved(path: Path, properties: list[str]) -> dict[str, tuple]:

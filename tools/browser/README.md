@@ -57,6 +57,7 @@ server, and `BROWSER_OFFLINE=1` refuses every request that would leave it.
 | script | checks |
 |---|---|
 | `serve.py` | serves `_site/` as the production vhost does: `try_files`, the internal 404 page, `.gz`/`.br` sidecars and Range, with `--cache` the Cache-Control the site's nginx configuration gives each path (`--cache-rules`, read by `nginx_cache.py`), the security and framing headers, a given CSP (enforcing or report-only), `/proxy/*` → 404, `/csp-report` logged; with `--fixtures DIR` (e.g. `fixture/`), also `/__fixture/` from that directory |
+| `served.py` | what the browser tests (`tests/_browser.py`) and `preserve.py` share to serve a site as its server does: the one policy line `nginx/security-headers.conf` enforces (none, or two, stops the run), `serve.py` started on a free port and checked to answer `/`, and the first day of a year that no season of `site.yaml` dresses |
 | `csp_run.py` | per route: CSP violations, console and page errors, element load errors, failed requests, feature probes (PDF.js pages, thumbnails and print among them); with `--base=URL`, a live site, sending no CSP report (`lib.suppress_reports`) |
 | `interact_run.py` | keyboard interaction: settings, lightbox, slideshow, math gallery, popups, portals, filters |
 | `kbd_run.py` | tab order, focus visibility, skip link, traps, Escape, on the `keyboard` pages |
