@@ -22,6 +22,16 @@ companion only when the record or the author's declaration pairs them
 place either, and neither is the script's own while it has yet to be made
 again (no cwebp here). What was left alone is counted at the end, with what to do.
 
+A companion whose image is gone. When the image is deleted or renamed and
+no other takes its name, the companion the script made of it is deleted
+too, and named: it was shown with nothing, and went on being published
+(audit 2026-12-24, X-12: a thumbnail's WebP outlived the PNG by a deploy).
+Only the script's own goes, by the same test as a write: the record names
+it, of an image that is no longer there, and its bytes are the ones last
+written. One the author has changed since, one declared, and one with no
+entry stay. Where another image has the name now, its companion is made
+again of that image and is not deleted first. This needs no cwebp.
+
 One companion, one image. A page shows map.png, map.JPG or map.gif with
 map.webp, so two of them beside each other would have one companion
 between them. The same holds across static/ and the engine's static/,
@@ -29,7 +39,7 @@ which are served as one tree with the site's file over the engine's: the
 site's images/color.png and the engine's images/color.JPG would both be
 shown with /images/color.webp. The script refuses such images, naming
 them and any companion already there, before it converts anything, with
-or without cwebp. It deletes nothing.
+or without cwebp. It deletes nothing then.
 
 `make adopt-images` (tools/derived_images.py adopt) records the
 companions that were there before the record and that a fresh conversion
@@ -247,6 +257,30 @@ def plan(records: derived_images.Records) -> tuple[Slots, list[Path]]:
     return slots, convertible
 
 
+def prune(records: derived_images.Records, roots: list[Path], convertible: list[Path]) -> int:
+    """Delete the companions this script made of images that are gone,
+    and say which. One whose name an image has now is left for `convert`,
+    which makes it again of that image."""
+    wanted = {os.path.realpath(companion_of(image)) for image in convertible}
+    orphans: dict[str, tuple[Path, Path]] = {}
+    for root in roots:
+        for companion, source in records.made_under(root, PRODUCER):
+            orphans.setdefault(os.path.realpath(companion), (companion, source))
+    pruned = 0
+    for real, (companion, source) in sorted(orphans.items()):
+        # `owns` without an image: these bytes, recorded here, of an
+        # image that is no longer there.
+        if real in wanted or derived_images.set_aside(companion) or not records.owns(companion, PRODUCER):
+            continue
+        companion.unlink()
+        records.removed(companion)
+        pruned += 1
+        print(f"  prune  {show(companion)}  (made from {show(source)}, which is gone)")
+    if pruned:
+        print(f"convert-images: {pruned} companion(s) of images that are gone deleted.")
+    return pruned
+
+
 # Encodings at once. cwebp is the cost; the records are written one at a
 # time, under RECORDS (audit 2026-12-08, DO4: a recipe change re-made every
 # WebP one after another).
@@ -418,6 +452,7 @@ def main(argv: list[str] | None = None) -> int:
             slots, convertible = plan(records)
             if refuse_shared(slots, records):
                 return 1
+            prune(records, image_roots()[2], convertible)
             if shutil.which("cwebp") is None:
                 print(NO_CWEBP, file=sys.stderr)
                 return 0

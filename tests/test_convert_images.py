@@ -15,6 +15,10 @@ this must write nothing into the real one) with a stand-in for cwebp:
     counted and named, and stays byte for byte;
   · a companion whose image is gone is still the script's, and the image
     that takes the name gets a new one;
+  · where no image takes the name, the script's own companion of an image
+    that is gone is deleted and named, with or without cwebp, and out of
+    its tree's record; a WebP that is not the script's own (changed since,
+    declared, never recorded, another tool's) stays;
   · a declared companion (data/companions.json) is the author's: not
     written, not counted as left, however its line spells the path, and
     out of the record once declared; a line that leads to another tree's
@@ -243,6 +247,60 @@ class ConvertImages(unittest.TestCase):
         self.write("content/blog/map.jpeg")
         self.assertIn("0 converted, 0 already present", self.convert())
         self.assertEqual(self.companions(), {"content/blog/map.webp": "retouched"})
+
+    def test_its_companion_of_an_image_that_is_gone_goes_when_no_image_has_the_name(self):
+        for rel in ("content/blog/lake.jpg", "content/blog/kept.jpg", "static/papers/plan.thumb.png",
+                    "engine/static/images/Mark.PNG"):
+            self.write(rel)
+        self.assertIn("4 converted", self.convert())
+        for rel in ("content/blog/lake.jpg", "static/papers/plan.thumb.png", "engine/static/images/Mark.PNG"):
+            (self.root / rel).unlink()
+        said = self.convert()
+        self.assertIn("  prune  content/blog/lake.webp  (made from content/blog/lake.jpg, which is gone)", said)
+        self.assertIn("  prune  static/papers/plan.thumb.webp  (made from static/papers/plan.thumb.png, which is gone)",
+                      said)
+        self.assertIn("3 companion(s) of images that are gone deleted", said)
+        self.assertIn("0 converted, 1 already present", said)
+        self.assertEqual(self.companions(), {"content/blog/kept.webp": made("kept.jpg")})
+        # Out of each tree's record with the file.
+        self.assertEqual((sorted(self.record()), sorted(self.record("engine"))), (["content/blog/kept.webp"], []))
+        self.assertNotIn("prune", self.convert())
+
+    def test_a_machine_without_the_converter_deletes_it_too(self):
+        self.write("content/blog/lake.jpg")
+        self.convert()
+        (self.root / "content/blog/lake.jpg").unlink()
+        done = self.run_script(PATH=self.bare_path())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("  prune  content/blog/lake.webp", done.stdout)
+        self.assertIn("cwebp not found", done.stderr)
+        self.assertEqual(self.companions(), {})
+
+    def test_a_webp_that_is_not_its_own_stays_when_its_image_is_gone(self):
+        # Changed by the author since; declared; never recorded; another
+        # tool's. Each is beside no image now.
+        for name in ("retouched.jpg", "declared.jpg"):
+            self.write(f"content/blog/{name}")
+        self.convert()
+        (self.root / "content/blog/retouched.webp").write_text("retouched by hand", encoding="utf-8")
+        self.write("content/blog/declared.webp", "by hand")
+        done = self.run_declare(str(self.root / "content/blog/declared.webp"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.write("content/blog/stray.webp", "an image of its own")
+        variant = self.write("content/photography/trip/view.w480.webp", "a variant's")
+        record = self.root / "data/derived-images.json"
+        held = json.loads(record.read_text(encoding="utf-8"))
+        held["outputs"]["content/photography/trip/view.w480.webp"] = {
+            "producer": "generate-thumbnails", "source": "content/photography/trip/view.jpg",
+            "digest": "sha256:" + hashlib.sha256(variant.read_bytes()).hexdigest()}
+        record.write_text(json.dumps(held), encoding="utf-8")
+        before = self.companions()
+        for name in ("retouched.jpg", "declared.jpg"):
+            (self.root / f"content/blog/{name}").unlink()
+        said = self.convert()
+        self.assertNotIn("prune", said)
+        self.assertEqual(self.companions(), before)
+        self.assertEqual(len(before), 4)
 
     def test_an_image_that_is_another_file_gets_its_companion_again_whatever_the_dates(self):
         # map.png is replaced by a map.JPG that is older than the companion
