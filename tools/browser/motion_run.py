@@ -31,8 +31,16 @@ PROBE = r"""
     }
   }
   out.anim = out.anim.slice(0, 10); out.nTrans = out.trans.length; out.trans = out.trans.slice(0, 10);
-  // running Web Animations (JS-driven, e.g. element.animate)
-  try { out.webAnims = document.getAnimations().filter(a => a.playState === 'running').map(a => (a.animationName || a.constructor.name) + ' ' + (a.effect && a.effect.getTiming && a.effect.getTiming().duration)).slice(0, 10); } catch (e) {}
+  // Running Web Animations (script-driven, e.g. element.animate), each
+  // with the element it moves. Reduced motion leaves every element a
+  // 0.01 ms transition (nav.css), and one of those is `running` for the
+  // frame in which a style changed: on a busy machine the sample fell in
+  // that frame and read four of them as script animations (2026-12-27).
+  // So only what lasts longer than 1 ms counts, as for the two checks
+  // above; an animation that repeats for ever lasts for ever.
+  const lasts = a => { try { const d = a.effect.getComputedTiming().activeDuration; return typeof d === 'number' ? d : Infinity; } catch (e) { return Infinity; } };
+  const moved = a => { const t = a.effect && a.effect.target; return t ? ' on ' + (t.tagName + '.' + (typeof t.className === 'string' ? t.className : '')).slice(0, 60) + (a.effect.pseudoElement || '') : ''; };
+  try { out.webAnims = document.getAnimations().filter(a => a.playState === 'running' && lasts(a) > 1).map(a => (a.animationName || a.constructor.name) + ' ' + (a.effect && a.effect.getTiming && a.effect.getTiming().duration) + moved(a)).slice(0, 10); } catch (e) {}
   return out;
 }
 """

@@ -67,7 +67,7 @@ server, and `BROWSER_OFFLINE=1` refuses every request that would leave it.
 | `axe_run.py` | axe-core per route (all but the `axe-skip` pages: PDF.js's viewer), viewport and theme |
 | `nojs_run.py` | pages with JavaScript off |
 | `overflow_run.py` | horizontal overflow on every route at several widths |
-| `motion_run.py` | reduced motion, from the OS and from the site's setting, on the `motion` pages; on the `photo-series` role's page, that the slideshow waits to be asked |
+| `motion_run.py` | reduced motion, from the OS and from the site's setting, on the `motion` pages: no animation, transition or script animation longer than 1 ms (`tests/test_browser_motion_probe.py` holds the probe to that); on the `photo-series` role's page, that the slideshow waits to be asked |
 | `perf_run.py` | requests, bytes, LCP and CLS on the local server, and the other origins each page asks for, on the `perf` pages |
 | `popup_run.py` | every link-popup provider |
 | `prod_smoke.py` | a few checks against production; `lib.suppress_reports`, so test traffic never reaches the report log (aborting `/csp-report` alone let Firefox's through) |
